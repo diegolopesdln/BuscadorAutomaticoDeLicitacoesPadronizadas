@@ -29,7 +29,7 @@ NOMES_UASG = {
 
 OBJETOS_ALVO = ["limpeza", "conservação", "refrigeração", "ar condicionado", "climatização", "impressão",
                 "manutenção predial"]
-TERMOS_EXCLUSAO = ["material de limpeza", "generos alimenticios", "expediente"]
+TERMOS_EXCLUSAO = ["material de limpeza", "generos alimenticios", "expediente", "aquisição de materiais", "aquisição de material", "serviços gráficos", "impressão gráfica" ]
 CNPJ_DIRAD = "00394429000100"
 DIAS_ATRAS = 30
 
@@ -85,13 +85,21 @@ def normalizar(txt):
 
 def verificar_match(descricao):
     desc = normalizar(descricao)
-    if any(normalizar(ex) in desc for ex in TERMOS_EXCLUSAO): return False
-    return any(normalizar(obj) in desc for obj in OBJETOS_ALVO)
+    # Primeiro, checa se tem algum termo de exclusão
+    if any(normalizar(ex) in desc for ex in TERMOS_EXCLUSAO):
+        return None
+
+    # Depois, procura qual objeto deu o "match"
+    for obj in OBJETOS_ALVO:
+        if normalizar(obj) in desc:
+            return obj.upper()  # Retorna o termo encontrado (ex: "CLIMATIZACAO")
+
+    return None  # Se não achar nada, retorna nulo
 
 
-def processar_arquivos(service, cnpj, ano, seq, unidade_nome, num_compra):
-    """Download do PNCP -> Upload para o Drive da Seção."""
-    nome_pasta = f"{unidade_nome}_{num_compra}_{ano}".replace("/", "-")
+def processar_arquivos(service, cnpj, ano, seq, unidade_nome, num_compra, objeto_encontrado):
+    # O nome da pasta agora inclui o Objeto (ex: GAP-DF_CLIMATIZACAO_90001_2026)
+    nome_pasta = f"{unidade_nome}_{objeto_encontrado}_{num_compra}_{ano}".replace("/", "-")
     id_pasta_destino = criar_pasta_drive(service, nome_pasta, ID_PASTA_RAIZ)
 
     url_lista = f"{URL_BASE_ARQUIVOS}/{cnpj}/compras/{ano}/{seq}/arquivos"
@@ -158,15 +166,18 @@ def main():
             r = requests.get(URL_CONSULTA, params=params, timeout=15)
             if r.status_code == 200:
                 for item in r.json().get("data", []):
-                    if verificar_match(item.get("objetoCompra", "")):
-                        print(f"   ✨ Match encontrado! Processando arquivos...")
+                    objeto_encontrado = verificar_match(item.get("objetoCompra", ""))
+
+                    if objeto_encontrado:  # Se não for None, o processo continua
+                        print(f"   ✨ Match encontrado ({objeto_encontrado})! Processando arquivos...")
                         processar_arquivos(
                             drive_service,
                             item.get("orgaoEntidade", {}).get("cnpj") or CNPJ_DIRAD,
                             item.get("anoCompra"),
                             item.get("sequencialCompra"),
                             NOMES_UASG[uasg],
-                            item.get("numeroCompra")
+                            item.get("numeroCompra"),
+                            objeto_encontrado  # Passamos o nome do objeto aqui
                         )
             time.sleep(1)  # Evita o bloqueio por excesso de requisições
         except Exception as e:
