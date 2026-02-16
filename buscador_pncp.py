@@ -19,9 +19,12 @@ URL_BASE_ARQUIVOS = "https://pncp.gov.br/api/pncp/v1/orgaos"
 
 # Mapeamento de UASGs da sua seção
 NOMES_UASG = {
-    "120001": "GABAER",
-    "120625": "GAP-DF",
-    "120060": "AFA"
+    "120001": "GABAER", "120625": "GAP-DF", "120006": "GAP-BR", "120630": "GAP-MN",
+    "120024": "BAPV", "120641": "BAPV", "120023": "BASV", "120637": "BABV",
+    "120628": "GAP-BE", "120013": "CLA", "120632": "GAP-RF", "120624": "BAAN",
+    "120638": "BACG", "120014": "BAFZ", "120025": "EPCAR", "120636": "GAP-LS",
+    "120064": "EEAR", "120060": "AFA", "120633": "GAP-SP", "120016": "GAP-SJ",
+    "120073": "BAFL", "120645": "GAP-GL", "120623": "GAP-AF", "120039": "GAP-RJ"
 }
 
 OBJETOS_ALVO = ["limpeza", "conservação", "refrigeração", "ar condicionado", "climatização", "impressão",
