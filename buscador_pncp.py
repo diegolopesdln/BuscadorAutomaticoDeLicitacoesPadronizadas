@@ -1,0 +1,174 @@
+import requests
+import os
+import time
+import unicodedata
+from datetime import datetime, timedelta
+
+# --- LIBRARIES DO GOOGLE DRIVE (DEPENDENCIES) ---
+from google.oauth2.credentials import Credentials
+from google_auth_oauthlib.flow import InstalledAppFlow
+from google.auth.transport.requests import Request
+from googleapiclient.discovery import build
+from googleapiclient.http import MediaFileUpload
+
+# ==========================================================
+# CONFIGURAÇÕES DE AMBIENTE (CONSTANTS)
+# ==========================================================
+URL_CONSULTA = "https://pncp.gov.br/api/consulta/v1/contratacoes/publicacao"
+URL_BASE_ARQUIVOS = "https://pncp.gov.br/api/pncp/v1/orgaos"
+
+# Mapeamento de UASGs da sua seção
+NOMES_UASG = {
+    "120001": "GABAER",
+    "120625": "GAP-DF",
+    "120060": "AFA"
+}
+
+OBJETOS_ALVO = ["limpeza", "conservação", "refrigeração", "ar condicionado", "climatização", "impressão",
+                "manutenção predial"]
+TERMOS_EXCLUSAO = ["material de limpeza", "generos alimenticios", "expediente"]
+CNPJ_DIRAD = "00394429000100"
+DIAS_ATRAS = 30
+
+# Mapeamento de IDs de documentos do PNCP
+DOC_TYPES = {1: "AVISO", 2: "EDITAL", 4: "TR", 7: "ETP", 12: "CONTRATO"}
+
+# --- CONFIGURAÇÃO DO GOOGLE DRIVE ---
+SCOPES = ['https://www.googleapis.com/auth/drive.file']
+# ATENÇÃO: Cole aqui o ID da pasta que você criou no navegador
+ID_PASTA_RAIZ = "1sKcyMXIgiXsecEklW3bu3VMv_W1JO4ph"
+
+
+# ==========================================================
+# CAMADA DE AUTENTICAÇÃO (AUTH LAYER)
+# ==========================================================
+def get_drive_service():
+    creds = None
+    if os.path.exists('token.json'):
+        creds = Credentials.from_authorized_user_file('token.json', SCOPES)
+
+    if not creds or not creds.valid:
+        if creds and creds.expired and creds.refresh_token:
+            creds.refresh(Request())
+        else:
+            flow = InstalledAppFlow.from_client_secrets_file('credentials.json', SCOPES)
+            creds = flow.run_local_server(port=0)
+        with open('token.json', 'w') as token:
+            token.write(creds.to_json())
+
+    return build('drive', 'v3', credentials=creds)
+
+
+# ==========================================================
+# LÓGICA DE NEGÓCIO (BUSINESS LOGIC)
+# ==========================================================
+
+def criar_pasta_drive(service, nome_pasta, id_pai):
+    """Cria uma subpasta no Drive e retorna o ID dela."""
+    query = f"name='{nome_pasta}' and '{id_pai}' in parents and mimeType='application/vnd.google-apps.folder' and trashed=false"
+    resultados = service.files().list(q=query, spaces='drive', fields='files(id, name)').execute()
+    pastas = resultados.get('files', [])
+
+    if not pastas:
+        metadados = {'name': nome_pasta, 'mimeType': 'application/vnd.google-apps.folder', 'parents': [id_pai]}
+        pasta = service.files().create(body=metadados, fields='id').execute()
+        return pasta.get('id')
+    return pastas[0].get('id')
+
+
+def normalizar(txt):
+    return unicodedata.normalize('NFKD', txt).encode('ASCII', 'ignore').decode('ASCII').lower() if txt else ""
+
+
+def verificar_match(descricao):
+    desc = normalizar(descricao)
+    if any(normalizar(ex) in desc for ex in TERMOS_EXCLUSAO): return False
+    return any(normalizar(obj) in desc for obj in OBJETOS_ALVO)
+
+
+def processar_arquivos(service, cnpj, ano, seq, unidade_nome, num_compra):
+    """Download do PNCP -> Upload para o Drive da Seção."""
+    nome_pasta = f"{unidade_nome}_{num_compra}_{ano}".replace("/", "-")
+    id_pasta_destino = criar_pasta_drive(service, nome_pasta, ID_PASTA_RAIZ)
+
+    url_lista = f"{URL_BASE_ARQUIVOS}/{cnpj}/compras/{ano}/{seq}/arquivos"
+    headers = {'User-Agent': 'Mozilla/5.0'}
+
+    try:
+        res = requests.get(url_lista, headers=headers, timeout=15)
+        if res.status_code == 200:
+            arquivos = res.json()
+            for arq in arquivos:
+                doc_id = arq.get('sequencialDocumento')
+                t_id = arq.get('tipoDocumentoId')
+                prefixo = DOC_TYPES.get(t_id, "OUTRO")
+
+                doc_res = requests.get(f"{url_lista}/{doc_id}", headers=headers, timeout=30)
+
+                if doc_res.status_code == 200:
+                    content = doc_res.content
+                    # Identifica extensão
+                    ext = ".pdf" if content.startswith(b"%PDF") else ".zip" if content.startswith(
+                        b"PK\x03\x04") else ".bin"
+                    nome_final = f"{prefixo}_{arq.get('nomeArquivo') or f'doc_{doc_id}'}"
+                    if not nome_final.lower().endswith(ext): nome_final += ext
+
+                    # Caminho temporário no PC
+                    caminho_local = nome_final
+                    with open(caminho_local, 'wb') as f:
+                        f.write(content)
+
+                    # --- UPLOAD PARA O DRIVE ---
+                    file_metadata = {'name': nome_final, 'parents': [id_pasta_destino]}
+                    media = MediaFileUpload(caminho_local, resumable=True)
+                    service.files().create(body=file_metadata, media_body=media, fields='id').execute()
+
+                    # Limpa o arquivo local (não temos o Drive instalado)
+                    os.remove(caminho_local)
+            return "Sucesso"
+    except Exception as e:
+        return f"Erro: {e}"
+
+
+# ==========================================================
+# PONTO DE ENTRADA (MAIN ENTRY POINT)
+# ==========================================================
+def main():
+    print("🚀 Iniciando Monitor PNCP -> Google Drive SDAP...")
+    drive_service = get_drive_service()
+
+    fim = datetime.now().strftime("%Y%m%d")
+    ini = (datetime.now() - timedelta(days=DIAS_ATRAS)).strftime("%Y%m%d")
+
+    for uasg in NOMES_UASG.keys():
+        print(f"📡 Checando UASG: {NOMES_UASG[uasg]}...")
+        params = {
+            "dataInicial": ini,
+            "dataFinal": fim,
+            "codigoModalidadeContratacao": 6,
+            "codigoUnidadeAdministrativa": uasg,
+            "cnpj": CNPJ_DIRAD,
+            "pagina": 1
+        }
+
+        try:
+            r = requests.get(URL_CONSULTA, params=params, timeout=15)
+            if r.status_code == 200:
+                for item in r.json().get("data", []):
+                    if verificar_match(item.get("objetoCompra", "")):
+                        print(f"   ✨ Match encontrado! Processando arquivos...")
+                        processar_arquivos(
+                            drive_service,
+                            item.get("orgaoEntidade", {}).get("cnpj") or CNPJ_DIRAD,
+                            item.get("anoCompra"),
+                            item.get("sequencialCompra"),
+                            NOMES_UASG[uasg],
+                            item.get("numeroCompra")
+                        )
+            time.sleep(1)  # Evita o bloqueio por excesso de requisições
+        except Exception as e:
+            print(f"❌ Erro na UASG {uasg}: {e}")
+
+
+if __name__ == "__main__":
+    main()
