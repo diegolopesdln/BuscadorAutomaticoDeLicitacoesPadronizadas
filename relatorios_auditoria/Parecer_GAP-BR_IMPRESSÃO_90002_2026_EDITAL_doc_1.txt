@@ -1,0 +1,58 @@
+Como Auditor-Geral da DIRAD/SDAP, realizei a análise do "Edital/TR/ETP" (composto por um ETP de serviços de limpeza e uma relação de itens para outsourcing de impressão) em confronto com o "Manual de Padronização fornecido" (que inclui o Manual 6.5 - Serviços de Limpeza e Conservação, bem como outros capítulos).
+
+A análise revelou duas situações distintas que precisam ser tratadas. A primeira, referente ao Estudo Técnico Preliminar (ETP) para serviços de limpeza e conservação, demonstra um alto grau de alinhamento com o Manual 6.5 do SISADM. A segunda, referente aos itens de "Outsourcing de Impressão", apresenta uma desconexão com os manuais de padronização fornecidos para esta auditoria.
+
+---
+
+**Grau de Acurácia (0-100%)**
+
+Para o **Estudo Técnico Preliminar (ETP) de Serviços de Limpeza e Conservação**: **95%**
+
+O documento está excepcionalmente bem elaborado e alinhado com as diretrizes do Manual 6.5 do SISADM. Aborda de forma abrangente os requisitos de economicidade, sustentabilidade e eficiência, incorporando o modelo misto de execução, a internalização parcial de rotinas de baixa complexidade, a padronização das frequências e as produtividades de referência da IN SEGES nº 05/2017. As justificativas para o não parcelamento e a escolha do modelo de contratação com fornecimento de insumos são consistentes com as orientações. A estrutura de fiscalização e gestão contratual também segue as melhores práticas.
+
+Para os **Itens de "Outsourcing de Impressão"**: Não aplicável com os manuais fornecidos.
+
+---
+
+**Falhas Críticas**
+
+1.  **Omissão de Cláusula Obrigatória (ETP de Limpeza e Conservação):**
+    *   O ETP não menciona a inclusão da cláusula obrigatória de reserva de 8% das vagas para mulheres vítimas de violência doméstica, conforme o Decreto nº 11.430/2023 e o Acordo de Cooperação Técnica nº 120/2023, caso o contrato de limpeza preveja a contratação de mais de 25 empregados (Manual 6.5, item 6.5.62.3.1). Esta é uma determinação legal e socialmente relevante que precisa ser expressa no ETP e, subsequentemente, no Termo de Referência.
+
+2.  **Incompatibilidade Documental e Ausência de Manual de Referência (Itens de "Outsourcing de Impressão"):**
+    *   O "lote de licitação" ou o pacote documental submetido à análise incluiu uma "Relação de Itens - Pregão Eletrônico N° 90002/2026-000" para "Outsourcing de Impressão". Os manuais de padronização fornecidos para esta auditoria (Capítulo 6.5 - Limpeza, 6.1 - Manutenção de Bens Imóveis, 6.9 - Manutenção de Equipamentos de Refrigeração, 6.6 - Manutenção de Viaturas) **não são aplicáveis** para o serviço de outsourcing de impressão.
+    *   A inclusão de objetos de natureza tão distinta no mesmo processo de auditoria (e, potencialmente, no mesmo processo licitatório) sem o respectivo manual de padronização específico constitui uma falha crítica na organização da documentação ou no processo de agrupamento de objetos licitatórios. Cada serviço deve ser regido por seu próprio conjunto de diretrizes e manuais.
+
+---
+
+**Texto para Ofício**
+
+**OFÍCIO Nº [Número]/DIRAD/SDAP**
+
+**PARA:** Equipe de Planejamento da Contratação / Unidade Requisitante
+**ASSUNTO:** Análise de Estudo Técnico Preliminar (ETP) para Serviços de Limpeza e Conservação e Relação de Itens para Outsourcing de Impressão.
+
+Prezados(as) Senhores(as),
+
+Em resposta à solicitação de análise do Estudo Técnico Preliminar (ETP) referente à contratação de serviços de limpeza e conservação, bem como da relação de itens para outsourcing de impressão, esta Auditoria-Geral procedeu à verificação de conformidade com o Manual de Padronização fornecido, em especial o Capítulo 6.5 do SISADM.
+
+**1. Dos Serviços de Limpeza e Conservação:**
+O ETP para os serviços de limpeza e conservação demonstra um **excelente nível de acurácia e alinhamento** com o Manual 6.5 do SISADM. O documento reflete de forma exemplar as diretrizes de economicidade, eficiência e sustentabilidade preconizadas, com destaque para a adoção do modelo misto de execução, a internalização de rotinas de baixa complexidade, a aplicação das produtividades de referência da IN SEGES nº 05/2017 e a correta segregação de serviços especializados. Este alinhamento contribui significativamente para a otimização dos recursos públicos e a segurança jurídica da contratação.
+
+Contudo, foi identificada uma **falha crítica** que demanda correção imediata:
+*   **Omissão de Cláusula Obrigatória:** Não há menção expressa no ETP sobre a inclusão da cláusula obrigatória de reserva de 8% (oito por cento) das vagas para mulheres vítimas de violência doméstica, conforme o Decreto nº 11.430/2023 e o Acordo de Cooperação Técnica nº 120/2023, caso o contrato a ser celebrado preveja a dedicação exclusiva de mão de obra de mais de 25 (vinte e cinco) empregados(as). Recomenda-se a imediata inclusão desta diretriz no ETP e no subsequente Termo de Referência, em observância ao item 6.5.62.3.1 do Manual 6.5.
+
+**2. Dos Itens de "Outsourcing de Impressão":**
+Foi constatada a inclusão de uma "Relação de Itens - Pregão Eletrônico N° 90002/2026-000" para **serviços de outsourcing de impressão**. Destaca-se que os manuais de padronização fornecidos para esta auditoria são específicos para serviços de limpeza, manutenção de bens imóveis, manutenção de equipamentos de refrigeração e manutenção de viaturas, e, portanto, **não são aplicáveis** para a análise do objeto de impressão.
+
+Esta situação configura uma **falha crítica** na organização documental e processual, pois objetos de naturezas distintas devem ser tratados sob diretrizes e manuais específicos, a fim de garantir a conformidade e a melhor aplicabilidade das normas de contratação. Recomenda-se:
+*   A confirmação se estes itens de impressão pertencem ao mesmo processo licitatório dos serviços de limpeza. Caso positivo, a justificação para tal agrupamento e a apresentação do manual de padronização específico para serviços de impressão ou a comprovação de que as diretrizes gerais aplicáveis foram seguidas.
+*   Caso se trate de um processo distinto, que a documentação seja segregada e que o manual de padronização apropriado para "Outsourcing de Impressão" seja providenciado para uma análise específica.
+
+Solicitamos que as providências cabíveis sejam adotadas para a correção das falhas apontadas, visando à regularidade e à otimização dos processos de contratação.
+
+Atenciosamente,
+
+[Assinatura do Auditor-Geral]
+Auditor-Geral da DIRAD/SDAP
+[Seu Nome/Identificação]

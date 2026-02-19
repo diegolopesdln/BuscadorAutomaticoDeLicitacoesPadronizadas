@@ -1,0 +1,102 @@
+Como Auditor-Geral da DIRAD/SDAP, realizei a análise dos documentos anexos: o "Instrumento de Apoio do Manual 6.5 - Apêndice do ETP: Tabela de Rotinas de Limpeza e Conservação", o "Instrumento de Apoio do Manual 6.5 - Minuta do Estudo Técnico Preliminar (ETP)" (doravante referido como "Minuta ETP de Limpeza") e a "RELAÇÃO DE ITENS - PREGÃO ELETRÔNICO Nº 90082/2025-000 SRP" (doravante referida como "SRP de Serviços Segregados"). A comparação foi feita em relação aos Manuais de Padronização fornecidos, especialmente o "Manual 6.5 do SISADM - Contratação de Serviços de Limpeza e Conservação".
+
+---
+
+### **Análise Detalhada**
+
+**1. Minuta do Estudo Técnico Preliminar (ETP) de Limpeza e Apêndice de Rotinas (Documentos 1 e 2) vs. Manual 6.5 do SISADM (Documento 3)**
+
+*   **Grau de Acurácia (em relação ao Manual 6.5 para serviços de limpeza): 95%**
+    *   **Pontos Fortes (Alta Acurácia):**
+        *   **Alinhamento Estratégico:** A Minuta ETP de Limpeza e a Tabela de Rotinas demonstram um alinhamento exemplar com as diretrizes do Manual 6.5 do SISADM, Lei nº 14.133/2021 e IN SEGES nº 58/2022.
+        *   **Modelo Misto de Execução:** A adoção e a justificativa para o modelo misto de execução (internalização parcial de rotinas de baixa complexidade pelo efetivo próprio e terceirização das complexas/invariáveis) estão perfeitamente espelhadas na Minuta ETP, em conformidade com os itens 6.5.2, 6.5.15 e 6.5.36 do Manual 6.5.
+        *   **Produtividade e Dimensionamento:** As produtividades adotadas na Minuta ETP estão dentro das faixas recomendadas pelo Anexo VI-B da IN SEGES nº 05/2017 e alinhadas ao conceito de otimização de efetivo e redução de frequência em áreas administrativas não críticas (6.5.27, 6.5.28).
+        *   **Fornecimento de Insumos:** A diretriz de contratação de serviços *com fornecimento de insumos* pela Contratada, mas com a *segregação* da aquisição de produtos de higiene pessoal de uso coletivo (papel higiênico, papel toalha, sabonete líquido, álcool em gel) para serem adquiridos pela Administração em processo distinto, está claramente estabelecida e em conformidade com o item 6.5.13 do Manual 6.5.
+        *   **Segregação de Serviços:** A Minuta ETP de Limpeza **exclui expressamente** do escopo os serviços de controle de vetores e pragas urbanas, limpeza de caixas d'água, desentupimento e limpeza de fachadas especializadas, bem como a manutenção de áreas verdes. Esta segregação é uma exigência crítica dos itens 6.5.17 e 6.5.18 do Manual 6.5.
+        *   **Sustentabilidade:** Os requisitos de sustentabilidade (racionalização de recursos, produtos de menor impacto, gestão de resíduos, treinamento, logística reversa) estão bem detalhados e em consonância com o item 6.5.76 do Manual 6.5.
+        *   **Estrutura de Fiscalização:** A previsão de Gestor, Fiscal Técnico, Fiscal Administrativo e o uso do Instrumento de Medição de Resultados (IMR) e Relatório de Situação Contratual (RSC) está em conformidade com a seção V do Manual 6.5 (6.5.77 e ss.).
+    *   **Pontos de Melhoria (Minuta ETP):**
+        *   Por se tratar de uma "Minuta", o documento ainda contém diversos "[placeholders]" (trechos em vermelho itálico) que demandam preenchimento pela Equipe de Planejamento. A acurácia seria comprometida se o documento final fosse emitido sem o devido detalhamento dessas informações.
+
+**2. RELAÇÃO DE ITENS - PREGÃO ELETRÔNICO Nº 90082/2025-000 SRP (Documento 7) vs. Manuais de Padronização (6.5, 6.1, 6.9, 6.6)**
+
+*   **Grau de Acurácia (em relação ao princípio de segregação do Manual 6.5): 100%**
+    *   **Pontos Fortes:**
+        *   **Conformidade com a Segregação:** A existência de um SRP separado para "Desinsetização / Desratização / Dedetização" (Itens 1, 2, 3, 4, 6, 7, 8) e "Manutenção / Higienização de Reservatório de Água Potável" (Item 5) demonstra a correta aplicação do princípio de segregação de serviços, conforme explicitamente vedado e determinado como "a serem contratados separadamente" nos itens 6.5.17 e 6.5.18 do Manual 6.5, e reforçado na Minuta ETP de Limpeza (pág. 33).
+    *   **Observações:** O documento fornecido é apenas uma "RELAÇÃO DE ITENS" de um SRP, não incluindo o ETP, Termo de Referência ou Edital específicos para esses serviços.
+
+---
+
+### **Falhas Críticas**
+
+A principal falha crítica identificada não reside na Minuta ETP de Limpeza ou na SRP de Serviços Segregados *per se*, mas na **ausência de um Estudo Técnico Preliminar (ETP) completo e formalizado para os serviços constantes da RELAÇÃO DE ITENS - PREGÃO ELETRÔNICO Nº 90082/2025-000 SRP**.
+
+1.  **Ausência de ETP para Serviços Segregados (Controle de Pragas e Limpeza de Caixas D'água):**
+    *   **Requisito Normativo:** A Lei nº 14.133/2021 e a IN SEGES nº 58/2022 exigem a elaboração de ETP para *todas as contratações*, inclusive aquelas de serviços comuns. Embora a Minuta ETP de Limpeza (Doc 2) **corretamente segregue** esses serviços, a documentação anexa **não inclui o ETP específico** para os itens do Pregão Eletrônico SRP de Controle de Pragas e Limpeza de Caixas D'água.
+    *   **Implicações:** A falta de um ETP dedicado para esses serviços implica na ausência de estudos preliminares essenciais, tais como:
+        *   Análise detalhada da necessidade e requisitos técnicos específicos para controle de pragas e higienização de reservatórios, que possuem normativas próprias (e.g., ANVISA).
+        *   Levantamento de mercado para essas soluções.
+        *   Análise de alternativas de execução e de modelo de contratação.
+        *   Estimativa de quantidades e valor (além do valor unitário já na SRP, falta a memória de cálculo e a pesquisa de preços que o fundamentam).
+        *   Identificação e tratamento de riscos específicos.
+        *   Considerações de sustentabilidade aplicáveis a esses serviços.
+    *   **Impacto:** Sem um ETP adequado, a contratação desses serviços via SRP carece da fundamentação necessária, expondo a Administração a riscos de planejamento inadequado, contratações antieconômicas, falhas na execução e questionamentos por parte dos órgãos de controle.
+
+---
+
+### **Texto para Ofício**
+
+**OFÍCIO Nº [NUMERO]/DIRAD/SDAP**
+
+**ASSUNTO:** Análise de Estudo Técnico Preliminar e Relação de Itens de Pregão Eletrônico para Contratação de Serviços de Limpeza e Serviços Segregados.
+
+**REFERÊNCIA:**
+
+1.  Instrumento de Apoio do Manual 6.5 - Apêndice do ETP: Tabela de Rotinas de Limpeza e Conservação.
+2.  Instrumento de Apoio do Manual 6.5 - Minuta do Estudo Técnico Preliminar (ETP).
+3.  Manual 6.5 do SISADM - Contratação de Serviços de Limpeza e Conservação.
+4.  RELAÇÃO DE ITENS - PREGÃO ELETRÔNICO Nº 90082/2025-000 SRP.
+
+Prezado(a) [Destinatário/Departamento Responsável],
+
+Em resposta à demanda de análise dos documentos anexos, relativos ao planejamento de contratações de serviços, esta Auditoria-Geral procedeu à verificação da conformidade com as diretrizes do Manual 6.5 do SISADM e demais normativos pertinentes.
+
+**1. Minuta do ETP para Serviços de Limpeza e Conservação (Refs. 1 e 2):**
+
+Constatamos que a Minuta do Estudo Técnico Preliminar e a Tabela de Rotinas de Limpeza e Conservação demonstram um **elevado grau de acurácia (aproximadamente 95%)** em relação ao Manual 6.5 do SISADM. O documento reflete de forma exemplar a estratégia de adoção do modelo misto de execução, a racionalização de frequências para áreas não críticas, o correto dimensionamento da mão de obra, a segregação do fornecimento de insumos de higiene pessoal, e a observância dos requisitos de sustentabilidade e da estrutura de gestão e fiscalização. É evidente o esforço para alinhar o planejamento às melhores práticas e à legislação vigente.
+
+**2. RELAÇÃO DE ITENS - PREGÃO ELETRÔNICO Nº 90082/2025-000 SRP (Ref. 4):**
+
+A análise da Relação de Itens do Pregão Eletrônico SRP para serviços de "Desinsetização / Desratização / Dedetização" e "Manutenção / Higienização de Reservatório de Água Potável" revela uma **conformidade plena (100%)** com a diretriz de **segregação de serviços** estabelecida pelo Manual 6.5 (itens 6.5.17 e 6.5.18). A separação desses serviços do escopo principal de limpeza e conservação é uma prática correta e mandatória, visando a especialização e a otimização das contratações.
+
+**3. Falha Crítica Identificada:**
+
+Apesar dos pontos positivos e da correta segregação dos serviços, identificamos uma **falha crítica** que demanda correção urgente no processo de contratação do SRP de Serviços Segregados:
+
+*   **Ausência de Estudo Técnico Preliminar (ETP) específico para os serviços do SRP:** Embora a Minuta ETP de Limpeza aponte corretamente para a segregação dos serviços de controle de pragas e limpeza de reservatórios, não foi anexado nem referenciado um ETP dedicado para a contratação desses itens específicos do Pregão Eletrônico SRP (Ref. 4). A Lei nº 14.133/2021 e a IN SEGES nº 58/2022 exigem que todo processo de contratação seja precedido por um ETP que fundamente a necessidade, as soluções de mercado, a estimativa de custos, a análise de riscos e os requisitos técnicos do objeto a ser contratado, mesmo que este seja parte de um lote de itens segregados. A ausência deste documento inviabiliza a comprovação do planejamento adequado e da conformidade com as normativas para esses serviços em particular.
+
+**4. Recomendações:**
+
+Diante do exposto, esta Auditoria-Geral recomenda as seguintes providências:
+
+1.  **Completude da Minuta ETP de Limpeza:** Finalizar o Estudo Técnico Preliminar de Limpeza e Conservação, preenchendo integralmente todos os "[placeholders]" e validando as informações específicas da Organização Militar, para que o documento esteja pronto para formalização e inserção no processo de contratação.
+2.  **Elaboração de ETP dedicado para o SRP de Serviços Segregados:** Proceder imediatamente à elaboração de um Estudo Técnico Preliminar (ETP) exclusivo para os serviços de "Desinsetização / Desratização / Dedetização" e "Manutenção / Higienização de Reservatório de Água Potável", conforme prevê a Lei nº 14.133/2021 e a IN SEGES nº 58/2022. Este ETP deverá contemplar, no mínimo:
+    *   A justificativa da necessidade desses serviços.
+    *   O levantamento de mercado específico para tais soluções.
+    *   A análise das alternativas de execução e modelo de contratação mais vantajosos.
+    *   A estimativa de quantitativos e o valor da contratação, com a devida memória de cálculo e pesquisa de preços.
+    *   Os requisitos técnicos mínimos e as normas específicas aplicáveis (e.g., ANVISA, ABNT para reservatórios, normativas ambientais para descarte de resíduos de pragas).
+    *   A identificação e tratamento dos riscos inerentes a essas contratações.
+    *   A descrição dos requisitos de sustentabilidade e de gestão e fiscalização específicas para estes serviços.
+3.  **Consulta a Manuais Específicos:** Para a elaboração do ETP e subsequente Termo de Referência para os serviços segregados, consultar manuais e normas técnicas do SISADM ou outros órgãos competentes que porventura existam para esses tipos de serviços especializados, garantindo a aplicação das melhores práticas.
+
+A adoção das recomendações acima é crucial para assegurar a conformidade legal, a transparência e a eficiência na gestão das contratações públicas, mitigando riscos de responsabilização administrativa e de prejuízo ao Erário.
+
+Coloco-me à disposição para quaisquer esclarecimentos ou apoio na implementação das medidas.
+
+Atenciosamente,
+
+[Seu Nome Completo]
+Auditor-Geral da DIRAD/SDAP
+Ministério da Defesa
+Comando da Aeronáutica

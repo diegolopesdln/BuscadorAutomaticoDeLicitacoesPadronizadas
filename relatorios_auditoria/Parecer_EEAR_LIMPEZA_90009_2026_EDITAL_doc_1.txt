@@ -1,0 +1,46 @@
+Como Auditor-Geral da DIRAD/SDAP, realizei a análise do lote de licitação "Prestação de Serviço de Jardinagem - Outros Serviços - OutraProdutividade" (Pregão Eletrônico N° 90009/2026-000) em anexo, comparando-o com o "Manual 6.5 do SISADM - Contratação de Serviços de Limpeza e Conservação" e seus instrumentos de apoio (Apêndice do ETP e Minuta do Estudo Técnico Preliminar).
+
+---
+
+**Grau de Acurácia (0-100%): 0%**
+
+O grau de acurácia é nulo porque o objeto da licitação em análise (**Prestação de Serviço de Jardinagem**) é expressamente **VEDADO** de ser incluído no escopo de contratos de limpeza e conservação, conforme o próprio manual de padronização fornecido. A tentativa de utilizar um manual e seus apêndices destinados a "Serviços de Limpeza e Conservação" para um objeto explicitamente proibido resulta em completa não conformidade com a diretriz central.
+
+---
+
+**Falhas Críticas Identificadas:**
+
+1.  **Fundamental Mismatch do Objeto com o Manual de Referência:** O lote de licitação destina-se à "Prestação de Serviço de Jardinagem". O "Manual 6.5 do SISADM" e seu "Apêndice do ETP: Tabela de Rotinas de Limpeza e Conservação" são, de forma inequívoca, para "Serviços de Limpeza e Conservação". Esta é uma incompatibilidade primária e intransponível.
+2.  **Descumprimento de Vedação Expressa e Normativa Interna:** O item **C.a** do "Instrumento de Apoio do Manual 6.5 - Apêndice do ETP: Tabela de Rotinas de Limpeza e Conservação" (página 7 do documento consolidado) declara "manutenção de áreas verdes, jardins, gramados e paisagismo" como **rotinas expressamente vedadas no escopo**. Adicionalmente, o item **6.5.18** do "Manual 6.5 do SISADM" (página 43 do documento consolidado) reitera: "Fica expressamente vedada a inclusão, no escopo dos contratos de limpeza e conservação, de atividades de manutenção de áreas verdes, jardins, gramados e paisagismo, conforme determinação do ALTCOM divulgada no Ofício nº 20/AP1-1/14524, de 13 de setembro de 2023, da DIRAD."
+3.  **Inadequação Total das Metodologias e Parâmetros:** Todas as diretrizes, tabelas de produtividade, rotinas, e critérios de dimensionamento e fiscalização contidos no "Manual 6.5" e seus apêndices são específicos para serviços de limpeza (ex: pisos frios, banheiros, áreas acarpetadas, etc.). Não há qualquer parâmetro compatível ou aplicável para serviços de jardinagem, tornando inviável o planejamento, a precificação e a fiscalização da contratação sob esta estrutura.
+4.  **Risco Legal e Operacional Elevado:** A insistência em processar uma contratação de jardinagem sob um manual de limpeza, que explicitamente a proíbe, expõe a Administração a riscos de questionamentos por órgãos de controle, impugnações de licitantes e potencial anulação do processo por descumprimento de normativos internos e, possivelmente, da Lei nº 14.133/2021 quanto à correta descrição e parcelamento do objeto.
+
+---
+
+**Texto para Ofício:**
+
+**OFÍCIO N° [SEU NÚMERO]/DIRAD/SDAP**
+
+**PARA:** [Nome do Departamento/Setor Responsável pela Elaboração do ETP/TR]
+**ASSUNTO:** Análise de Não Conformidade do Lote de Licitação de Jardinagem com o Manual 6.5 do SISADM.
+
+Prezados(as) Senhores(as),
+
+Em resposta à demanda de análise do lote de licitação referente à **"Prestação de Serviço de Jardinagem - Outros Serviços - OutraProdutividade" (Pregão Eletrônico N° 90009/2026-000)**, em cotejo com o "Manual 6.5 do SISADM - Contratação de Serviços de Limpeza e Conservação" e seus instrumentos de apoio (Apêndice do ETP e Minuta do Estudo Técnico Preliminar), esta Auditoria-Geral identificou falhas críticas que demandam atenção imediata e a reorientação do processo.
+
+Cumpre-nos informar que o objeto em questão, "Serviço de Jardinagem", é **expressamente vedado** de ser incluído no escopo de contratos de limpeza e conservação, conforme as diretrizes estabelecidas no próprio manual de referência. Especificamente, o item **C.a** do "Instrumento de Apoio do Manual 6.5 - Apêndice do ETP: Tabela de Rotinas de Limpeza e Conservação" (página 7 do documento consolidado) e o item **6.5.18** do "Manual 6.5 do SISADM" (página 43 do documento consolidado) proíbem categoricamente a inclusão de "atividades de manutenção de áreas verdes, jardins, gramados e paisagismo" em tais contratos, em consonância com a determinação do ALTCOM divulgada no Ofício nº 20/AP1-1/14524, de 13 de setembro de 2023, da DIRAD.
+
+A utilização de um manual e seus apêndices destinados à padronização e planejamento de "Serviços de Limpeza e Conservação" para um objeto explícita e normativamente excluído de seu escopo resulta em uma completa inadequação dos parâmetros de planejamento, dimensionamento de equipes, estimativa de custos, produtividade e fiscalização, os quais são específicos para as atividades de limpeza. Tal situação compromete integralmente a acurácia do Estudo Técnico Preliminar e do Termo de Referência, gerando um risco elevado de inviabilidade técnica e econômica, além de potencial para questionamentos judiciais e administrativos.
+
+Diante do exposto, esta Auditoria-Geral determina a **imediata suspensão** do processo licitatório em curso para este lote e recomenda que:
+
+1.  O objeto "Prestação de Serviço de Jardinagem" seja segregado e planejado em conformidade com o manual pertinente para serviços de manutenção de bens imóveis (Capítulo 6.1 do SISADM, se aplicável, ou outro normativo específico para jardinagem), ou que seja desenvolvido um Estudo Técnico Preliminar e Termo de Referência *ad hoc*, caso não haja um manual padrão específico para esse tipo de serviço.
+2.  Seja realizada uma revisão aprofundada dos processos de planejamento para garantir o estrito cumprimento das diretrizes do SISADM e da legislação aplicável, evitando a reincidência de incompatibilidades tão fundamentais.
+
+A observância rigorosa das normativas do SISADM é crucial para assegurar a economicidade, eficiência, transparência e segurança jurídica das contratações no âmbito do Comando da Aeronáutica.
+
+Atenciosamente,
+
+[Assinatura Eletrônica]
+**BRIG INT MARCONI BENTES MANGABEIRA ROCHA JUNIOR**
+Auditor-Geral da DIRAD/SDAP
