@@ -1,59 +1,63 @@
 import os
-import io
 import time
 import zipfile
 import rarfile
 from dotenv import load_dotenv
 
-# --- NOVA SDK DO GEMINI ---
+# --- NOVA SDK (GOOGLE GENAI) ---
 from google import genai
 from google.genai import types
 
-# --- LIBS DO DRIVE ---
+# --- LIBS DRIVE ---
 from google.oauth2.credentials import Credentials
 from google_auth_oauthlib.flow import InstalledAppFlow
 from google.auth.transport.requests import Request
 from googleapiclient.discovery import build
 from googleapiclient.http import MediaIoBaseDownload
 
-# --- LIB DE LEITURA DE PDF ---
-from pypdf import PdfReader
-
-# --- 1. CONFIGURAÇÕES ---
+# --- 1. CONFIGURAÇÕES (MODO PRO) ---
 load_dotenv()
 client = genai.Client(api_key=os.getenv("GEMINI_API_KEY"))
 rarfile.UNRAR_TOOL = r"C:\Program Files\WinRAR\UnRAR.exe"
+
 SCOPES = ['https://www.googleapis.com/auth/drive']
 ID_REPOSITORIO = "1sKcyMXIgiXsecEklW3bu3VMv_W1JO4ph"
-NOME_MODELO = "gemini-2.0-flash"
 
-# Limite de caracteres por arquivo para não estourar a cota (aprox. 150k tokens)
-LIMITE_CARACTERES_POR_ARQUIVO = 300000
+# 🚀 O MODELO MAIS PODEROSO DISPONÍVEL
+# Se der erro 404, mude para "gemini-2.0-flash"
+NOME_MODELO = "gemini-3-pro-preview"
 
 SYSTEM_PROMPT = """
-ATUE COMO: Auditor-Geral Sênior da DIRAD/SDAP (FAB).
-SUA MISSÃO: Auditar os textos extraídos dos artefatos de licitação (Edital, TR, ETP) comparando-os com o Manual de Padronização.
+ATUE COMO: Auditor-Geral Sênior da DIRAD/SDAP.
+MISSÃO: Auditar os documentos PDF anexos (Edital, TR, ETP) cruzando com o Manual de Padronização.
 
-DIRETRIZES:
-1. Cite a página/item do Manual para cada erro.
-2. Se o texto parecer truncado, analise o que estiver disponível.
+RACIOCÍNIO (THINKING):
+1. Identifique visualmente as cláusulas no PDF original.
+2. Cruze as exigências do Manual com o texto do Edital.
+3. Se houver divergência, cite a página exata.
 
 OUTPUT (MARKDOWN):
 # RELATÓRIO DE CONFORMIDADE
 ## 1. DADOS
-* **Objeto:** ...
-## 2. CHECKLIST
-| Item | Status | Ref |
+* **Objeto:** [Extrair]
+* **Status:** [APROVADO / REPROVADO]
+
+## 2. CHECKLIST (Rigoroso)
+| Item | Status | Evidência (Página) |
 | :--- | :--- | :--- |
 | Definição Objeto | [OK/ERRO] | ... |
+| Justificativa | [OK/ERRO] | ... |
+| Habilitação Técnica | [OK/ERRO] | ... |
+
 ## 3. FALHAS CRÍTICAS
-* ❌ [Descrição]
-## 4. MINUTA DE PARECER
-[Texto formal]
+* ❌ [Descrição detalhada do erro e impacto]
+
+## 4. CONCLUSÃO
+[Parecer técnico final]
 """
 
 
-# --- 2. AUTH DO DRIVE ---
+# --- 2. AUTH DRIVE ---
 def autenticar_drive():
     creds = None
     if os.path.exists('token.json'):
@@ -68,180 +72,133 @@ def autenticar_drive():
         else:
             flow = InstalledAppFlow.from_client_secrets_file('credentials.json', SCOPES)
             creds = flow.run_local_server(port=0)
-        with open('token.json', 'w') as token:
-            token.write(creds.to_json())
+        with open('token.json', 'w') as f:
+            f.write(creds.to_json())
     return build('drive', 'v3', credentials=creds)
 
 
-def carregar_manual_referencia(caminho_pdf):
-    # O Manual a gente envia como arquivo mesmo, pois ele fica em cache
-    print(f"📤 Uploading Manual de Referência ({caminho_pdf})...")
+# --- 3. UPLOAD NATIVO (GEMINI FILES API) ---
+# Aqui está a mágica: Enviamos o PDF real para a Google processar
+
+def upload_para_gemini(nome_arquivo, dados_bytes, mime_type="application/pdf"):
+    """Sobe o arquivo para o servidor da Google (Cache Temporário)"""
+    print(f"      ☁️ Uploading Nativo: {nome_arquivo}...", end="")
     try:
-        file_ref = client.files.upload(file=caminho_pdf)
-        print(f"✅ Manual enviado! URI: {file_ref.uri}")
+        # Upload direto via bytes
+        file_ref = client.files.upload(
+            file=dados_bytes,
+            config={'mime_type': mime_type, 'display_name': nome_arquivo}
+        )
+
+        # Espera processar (Polling)
         while file_ref.state.name == "PROCESSING":
-            time.sleep(2)
+            print(".", end="", flush=True)
+            time.sleep(1)
             file_ref = client.files.get(name=file_ref.name)
+
+        if file_ref.state.name == "FAILED":
+            print(" ❌ Falha no processamento remoto.")
+            return None
+
+        print(" ✅ Pronto!")
         return file_ref
     except Exception as e:
-        print(f"❌ Erro ao subir manual: {e}")
+        print(f" ❌ Erro upload: {e}")
         return None
 
 
-# --- 3. EXTRAÇÃO DE TEXTO PURO (A MÁGICA DA LEVEZA) ---
-
-def extrair_texto_pdf(nome_arquivo, dados_bytes):
-    """
-    Transforma o PDF binário em TEXTO PURO.
-    Retorna: (Booleano se é relevante, String com o texto)
-    """
-    try:
-        leitor = PdfReader(io.BytesIO(dados_bytes))
-        texto_completo = ""
-
-        # 1. Leitura inicial para triagem
-        paginas_triagem = min(3, len(leitor.pages))
-        texto_triagem = ""
-        for i in range(paginas_triagem):
-            t = leitor.pages[i].extract_text()
-            if t: texto_triagem += t.lower() + "\n"
-
-        nome_lower = nome_arquivo.lower()
-
-        # 2. Filtros de Exclusão (LIXO)
-        termos_lixo = ["minuta", "ata de", "planilha", "custos", "mapa", "portaria", "declaração", "checklist"]
-        if any(bad in nome_lower for bad in termos_lixo):
-            return False, None  # Ignora
-
-        # 3. Filtros de Inclusão (OURO)
-        termos_ouro = ["edital", "termo de referência", "projeto básico", "estudo técnico", "etp"]
-        eh_relevante = False
-
-        if any(good in nome_lower for good in termos_ouro):
-            eh_relevante = True
-        elif any(good in texto_triagem for good in termos_ouro):
-            eh_relevante = True
-        elif len(leitor.pages) > 10:  # Arquivos grandes costumam ser Editais
-            eh_relevante = True
-
-        if not eh_relevante:
-            return False, None
-
-        # 4. Extração Completa (Se passou na triagem)
-        for pagina in leitor.pages:
-            t = pagina.extract_text()
-            if t: texto_completo += t + "\n"
-
-        # Truncamento de Segurança (Cota)
-        if len(texto_completo) > LIMITE_CARACTERES_POR_ARQUIVO:
-            texto_completo = texto_completo[
-                                 :LIMITE_CARACTERES_POR_ARQUIVO] + "\n...[TEXTO TRUNCADO POR LIMITE DE COTA]..."
-
-        return True, f"--- INÍCIO DO ARQUIVO: {nome_arquivo} ---\n{texto_completo}\n--- FIM DO ARQUIVO ---\n"
-
-    except Exception as e:
-        print(f"      ⚠️ Erro ao ler texto de {nome_arquivo}: {e}")
-        return False, None
-
-
-# --- 4. CORE: LÓGICA DE AUDITORIA ---
+# --- 4. CORE: AUDITORIA PRO ---
 
 def analisar_licitacao_completa(manual_ref, nome_identificador, lista_pdfs):
-    MAX_TENTATIVAS = 3
-    TEMPO_ESPERA = 60
+    print(f"🧐 Auditoria Pro (Gemini 3): {nome_identificador}...")
 
-    print(f"🧐 Iniciando Auditoria: {nome_identificador}...")
+    # 1. Triagem (Ainda necessária para economizar tempo/cota)
+    arquivos_para_enviar = []
 
-    # Payload de Texto Gigante
-    texto_para_ia = ""
-    arquivos_processados = 0
+    # Adiciona o Manual (Sempre)
+    arquivos_para_enviar.append(manual_ref)
 
-    print("   📝 Extraindo texto dos PDFs...")
+    # Filtra e Sobe os PDFs do Processo
     for nome, dados in lista_pdfs:
-        relevante, conteudo_texto = extrair_texto_pdf(nome, dados)
-        if relevante and conteudo_texto:
-            print(f"      ✅ Texto extraído: {nome} ({len(conteudo_texto)} chars)")
-            texto_para_ia += conteudo_texto
-            arquivos_processados += 1
-        else:
-            pass  # Ignorado silenciosamente ou com log leve
+        nome_lower = nome.lower()
+        # Filtro de relevância básico
+        if any(x in nome_lower for x in ["edital", "termo", "referencia", "projeto", "etp", "estudo"]):
+            # Upload Nativo
+            file_ref = upload_para_gemini(nome, dados)
+            if file_ref:
+                arquivos_para_enviar.append(file_ref)
 
-    if arquivos_processados == 0:
-        print("   ⚠️ Nenhum texto relevante extraído. Pulando.")
+    if len(arquivos_para_enviar) <= 1:  # Só tem o manual
+        print("      ⚠️ Nenhum documento relevante (Edital/TR/ETP) encontrado.")
         return None
 
-    # Monta Payload Híbrido: Manual (Arquivo) + Textão dos PDFs (String)
-    partes_conteudo = []
+    # 2. Monta Payload (Só URIs, super leve para o envio inicial)
+    partes = []
+    for arq in arquivos_para_enviar:
+        partes.append(types.Part.from_uri(file_uri=arq.uri, mime_type=arq.mime_type))
 
-    # Adiciona o Manual
-    partes_conteudo.append(types.Content(
-        role="user",
-        parts=[types.Part.from_uri(file_uri=manual_ref.uri, mime_type=manual_ref.mime_type)]
-    ))
+    partes.append(types.Part.from_text(text="Analise os documentos acima com Raciocínio Profundo."))
 
-    # Adiciona o TEXTÃO
-    partes_conteudo.append(types.Content(
-        role="user",
-        parts=[types.Part.from_text(text=f"Analise os documentos abaixo:\n{texto_para_ia}")]
-    ))
+    # 3. Request (Com Thinking Config se disponível, ou padrão)
+    MAX_RETRIES = 3
+    WAIT = 60
 
-    # Loop de Envio
-    for tentativa in range(1, MAX_TENTATIVAS + 1):
+    for i in range(MAX_RETRIES):
         try:
-            print(f"   🔄 Tentativa {tentativa} enviando...")
+            print(f"   🧠 Raciocinando (Tentativa {i + 1})...")
             response = client.models.generate_content(
                 model=NOME_MODELO,
+                contents=[types.Content(role="user", parts=partes)],
                 config=types.GenerateContentConfig(
                     system_instruction=SYSTEM_PROMPT,
-                    temperature=0.2
-                ),
-                contents=partes_conteudo
+                    temperature=0.2,
+                    # Habilita o "Thinking" se o modelo suportar
+                    # thinking_config=types.ThinkingConfig(include_thoughts=True)
+                )
             )
             return response.text
         except Exception as e:
             if "429" in str(e):
-                print(f"   🛑 Cota excedida. Aguardando {TEMPO_ESPERA}s...")
-                time.sleep(TEMPO_ESPERA)
-                TEMPO_ESPERA += 30
+                print(f"   🛑 Cota de Tokens/Minuto cheia. Esperando {WAIT}s...")
+                time.sleep(WAIT)
+                WAIT += 30
             else:
-                print(f"   ❌ Erro API: {e}")
+                print(f"   ❌ Erro Gemini 3: {e}")
                 return None
 
 
 def salvar_relatorio(nome, texto):
     if not os.path.exists("relatorios_auditoria"): os.makedirs("relatorios_auditoria")
-    safe_name = "".join([c for c in nome if c.isalpha() or c.isdigit() or c == ' ' or c == '_']).rstrip()
-    caminho = f"relatorios_auditoria/Parecer_{safe_name}.md"
-    with open(caminho, "w", encoding="utf-8") as f: f.write(texto)
-    print(f"💾 Salvo: {caminho}")
+    safe = "".join([c for c in nome if c.isalpha() or c.isdigit() or c in ' _']).rstrip()
+    with open(f"relatorios_auditoria/Parecer_{safe}.md", "w", encoding="utf-8") as f: f.write(texto)
+    print(f"💾 Salvo!")
 
 
-# --- 5. EXTRAÇÃO RECURSIVA ---
-
-def extrair_conteudo_comprimido(nome_arquivo, dados_bytes):
+# --- 5. RECURSÃO (Mantida) ---
+def extrair_conteudo_comprimido(nome, dados):
     pdfs = []
-    file_obj = io.BytesIO(dados_bytes)
+    fobj = io.BytesIO(dados)
     try:
-        if nome_arquivo.lower().endswith('.zip'):
-            with zipfile.ZipFile(file_obj) as z:
-                for item in z.namelist():
-                    if item.lower().endswith('.pdf'):
-                        with z.open(item) as f:
-                            pdfs.append((item, f.read()))
-                    elif item.lower().endswith(('.zip', '.rar')):
-                        with z.open(item) as f:
-                            pdfs.extend(extrair_conteudo_comprimido(item, f.read()))
-        elif nome_arquivo.lower().endswith('.rar'):
-            with rarfile.RarFile(file_obj) as r:
-                for item in r.namelist():
-                    if item.lower().endswith('.pdf'):
-                        with r.open(item) as f:
-                            pdfs.append((item, f.read()))
-                    elif item.lower().endswith(('.zip', '.rar')):
-                        with r.open(item) as f:
-                            pdfs.extend(extrair_conteudo_comprimido(item, f.read()))
-    except Exception as e:
-        print(f"⚠️ Erro extração {nome_arquivo}: {e}")
+        if nome.lower().endswith('.zip'):
+            with zipfile.ZipFile(fobj) as z:
+                for i in z.namelist():
+                    if i.lower().endswith('.pdf'):
+                        with z.open(i) as f:
+                            pdfs.append((i, f.read()))
+                    elif i.lower().endswith(('.zip', '.rar')):
+                        with z.open(i) as f:
+                            pdfs.extend(extrair_conteudo_comprimido(i, f.read()))
+        elif nome.lower().endswith('.rar'):
+            with rarfile.RarFile(fobj) as r:
+                for i in r.namelist():
+                    if i.lower().endswith('.pdf'):
+                        with r.open(i) as f:
+                            pdfs.append((i, f.read()))
+                    elif i.lower().endswith(('.zip', '.rar')):
+                        with r.open(i) as f:
+                            pdfs.extend(extrair_conteudo_comprimido(i, f.read()))
+    except:
+        pass
     return pdfs
 
 
@@ -249,14 +206,14 @@ def processar_repositorio(service, manual_ref, folder_id):
     query = f"'{folder_id}' in parents and mimeType = 'application/vnd.google-apps.folder' and trashed = false"
     pastas = service.files().list(q=query).execute().get('files', [])
     for pasta in pastas:
-        print(f"\n--- 📁 AUDITANDO: {pasta['name']} ---")
+        print(f"\n--- 📁 {pasta['name']} ---")
         arquivos = service.files().list(q=f"'{pasta['id']}' in parents and trashed=false").execute().get('files', [])
-        ja_feito = set()
+        ja = set()
         for arq in arquivos:
             nome = arq['name'].lower()
-            if (nome.endswith('.zip') or nome.endswith('.rar')) and nome not in ja_feito:
-                print(f"📦 Baixando: {arq['name']}")
-                ja_feito.add(nome)
+            if (nome.endswith('.zip') or nome.endswith('.rar')) and nome not in ja:
+                print(f"📦 Pacote: {arq['name']}")
+                ja.add(nome)
                 req = service.files().get_media(fileId=arq['id'])
                 fh = io.BytesIO()
                 dl = MediaIoBaseDownload(fh, req)
@@ -266,15 +223,23 @@ def processar_repositorio(service, manual_ref, folder_id):
                 pdfs = extrair_conteudo_comprimido(arq['name'], fh.getvalue())
                 if pdfs:
                     res = analisar_licitacao_completa(manual_ref, arq['name'], pdfs)
-                    if res: salvar_relatorio(pasta['name'], arq['name'], res)
+                    if res: salvar_relatorio(f"{pasta['name']}_{arq['name']}", res)
 
 
 if __name__ == "__main__":
+    print("🚀 Iniciando Auditoria v6.0 (Gemini 3 Pro Nativo)...")
     try:
-        print("🚀 Iniciando Auditoria v4.0 (Text-Only Mode)...")
         drive = autenticar_drive()
+
+        # Upload do Manual uma vez só (Nativo)
         if os.path.exists("manual_padronizacao.pdf"):
-            manual = carregar_manual_referencia("manual_padronizacao.pdf")
-            if manual: processar_repositorio(drive, manual, ID_REPOSITORIO)
+            print("📤 Subindo Manual para o Gemini Cloud...")
+            with open("manual_padronizacao.pdf", "rb") as f:
+                manual_ref = upload_para_gemini("Manual_Padronizacao", f.read())
+
+            if manual_ref:
+                processar_repositorio(drive, manual_ref, ID_REPOSITORIO)
+        else:
+            print("❌ Manual não encontrado.")
     except Exception as e:
-        print(f"🔥 Erro Fatal: {e}")
+        print(f"🔥 Erro: {e}")
