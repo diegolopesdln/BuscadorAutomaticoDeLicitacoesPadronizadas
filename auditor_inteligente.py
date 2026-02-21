@@ -1,12 +1,13 @@
 import os
 import io
+import re
 import time
 import warnings
 import PyPDF2
 import unicodedata
 from dotenv import load_dotenv
 
-# Silencia avisos de bibliotecas antigas
+# Silencia avisos de bibliotecas legadas
 warnings.filterwarnings("ignore", category=FutureWarning)
 
 import google.generativeai as genai
@@ -20,11 +21,16 @@ from googleapiclient.http import MediaIoBaseDownload
 load_dotenv()
 genai.configure(api_key=os.getenv("GEMINI_API_KEY"))
 
-SCOPES = ['https://www.googleapis.com/auth/drive']
+SCOPES = [
+    'https://www.googleapis.com/auth/drive',
+    'https://www.googleapis.com/auth/documents'
+]
+
+# Modelo estável com alta capacidade de processamento
 NOME_MODELO = "models/gemini-2.5-flash"
 
 
-def autenticar_drive():
+def autenticar_servicos():
     creds = None
     if os.path.exists('token.json'):
         creds = Credentials.from_authorized_user_file('token.json', SCOPES)
@@ -36,240 +42,218 @@ def autenticar_drive():
             creds = flow.run_local_server(port=0)
         with open('token.json', 'w') as token:
             token.write(creds.to_json())
-    return build('drive', 'v3', credentials=creds)
+    return build('drive', 'v3', credentials=creds), build('docs', 'v1', credentials=creds)
 
 
-# --- FUNÇÃO AUXILIAR PARA TEXTOS ---
 def remover_acentos(txt):
-    """Remove acentos para facilitar a busca de palavras-chave"""
     return ''.join(c for c in unicodedata.normalize('NFD', txt) if unicodedata.category(c) != 'Mn')
 
 
-# --- 2. TRIAGEM LOCAL DE ARQUIVOS (TIER 1 e TIER 2) ---
+def limpar_markdown(texto):
+    """Remove marcações de Markdown para o Google Docs."""
+    texto = texto.replace('**', '').replace('*', '').replace('__', '')
+    texto = re.sub(r'^#+\s*', '', texto, flags=re.MULTILINE)
+    texto = re.sub(r'^>\s*', '', texto, flags=re.MULTILINE)
+    return texto
 
-# --- 2. TRIAGEM LOCAL DE ARQUIVOS (TIER 1 e TIER 2) ---
+
+# --- 2. TRIAGEM DE DOCUMENTOS ---
 
 def classificar_documento(nome_arq, dados_bytes):
-    """
-    Tier 1: Analisa o Nome do Arquivo.
-    Tier 2: Analisa o Conteúdo do PDF (se o nome for ambíguo).
-    """
-    # Normaliza o nome do arquivo (minúsculo e sem acento)
     nome_norm = remover_acentos(nome_arq.lower())
+    lixo = ['relacao', 'planilha', 'cotacao', 'pesquisa', 'justificativa', 'empenho', 'sigilo', 'vistoria',
+            'tributario', 'encargos', 'minuta', 'portaria', 'ata', 'contrato', 'declaracao', 'oficio', 'modelo',
+            'proposta', 'memoria']
+    if any(x in nome_norm for x in lixo): return False, None
+    if any(x in nome_norm for x in ['etp', 'estudo tecnico']): return True, "ETP"
+    if any(x in nome_norm for x in ['edital', 'pr ', 'pe ']): return True, "EDITAL"
+    if 'termo de referencia' in nome_norm or nome_norm.startswith('tr'): return True, "TR"
+    return False, None
 
-    # --- TIER 1.5: FAST-FAIL (Rejeição Imediata de Lixo Conhecido) ---
-    # REMOVIDO: 'tco'
-    lixo_conhecido = [
-        'relacao', 'grupo', 'planilha', 'cotacao', 'pesquisa', 'justificativa',
-        'empenho', 'sigilo', 'vistoria', 'tributario', 'encargos',
-        'minuta', 'portaria', 'ata', 'contrato', 'declaracao', 'declara', 'oficio',
-        'modelo', 'proposta', 'memoria', 'conhecimento'
-    ]
-    if any(lixo in nome_norm for lixo in lixo_conhecido):
-        return False, None
 
-    # --- TIER 1: FAST-PASS (Aprovação Imediata pelo Nome) ---
-    if 'etp' in nome_norm or 'estudo tecnico' in nome_norm or 'preliminar' in nome_norm:
-        if not any(x in nome_norm for x in ['memoria', 'apendice']):
-            return True, "ETP"
-
-    # ADICIONADO: 'pr ' (Pregão) e 'pe ' (Pregão Eletrônico)
-    if 'edital' in nome_norm or 'pr ' in nome_norm or 'pe ' in nome_norm:
-        return True, "EDITAL"
-
-    if 'imr' in nome_norm or 'medicao' in nome_norm:
-        return True, "IMR"
-
-    if 'termo de referencia' in nome_norm or ' tr.' in nome_norm or '- tr' in nome_norm or '_tr' in nome_norm or nome_norm.startswith(
-            'tr'):
-        return True, "TR"
-
-    # Se for DOCX e não passou no Fast-Pass do nome, descarta
-    if not nome_norm.endswith('.pdf'):
-        return False, None
-
-    # --- TIER 2: DEEP INSPECTION (Leitura das 5 primeiras páginas do PDF) ---
-    try:
-        leitor = PyPDF2.PdfReader(io.BytesIO(dados_bytes))
-        texto_inicial = ""
-
-        num_paginas = min(5, len(leitor.pages))
-        for i in range(num_paginas):
-            pagina = leitor.pages[i]
-            texto_extraido = pagina.extract_text()
-            if texto_extraido:
-                texto_inicial += remover_acentos(texto_extraido.upper()) + "\n"
-
-        # Heurística pelo conteúdo do texto
-        if "ESTUDO TECNICO PRELIMINAR" in texto_inicial or " ETP " in texto_inicial:
-            return True, "ETP (Via Conteúdo)"
-        if "TERMO DE REFERENCIA" in texto_inicial or "PROJETO BASICO" in texto_inicial:
-            return True, "TR (Via Conteúdo)"
-        if "EDITAL" in texto_inicial and (
-                "PREGAO" in texto_inicial or "CONCORRENCIA" in texto_inicial or "LICITACAO" in texto_inicial):
-            return True, "EDITAL (Via Conteúdo)"
-        if "INSTRUMENTO DE MEDICAO" in texto_inicial or " IMR " in texto_inicial:
-            return True, "IMR (Via Conteúdo)"
-
-        return False, None
-
-    except Exception as e:
-        return False, None
-
-# --- 3. LÓGICA DE AUDITORIA ---
-
-def analisar_com_retry(model, conteudo, max_tentativas=5):
-    """Tenta analisar e, se bater na cota, espera o tempo necessário."""
-    for i in range(max_tentativas):
-        try:
-            response = model.generate_content(conteudo)
-            return response.text
-        except Exception as e:
-            if "429" in str(e):
-                print(f"⚠️ Cota atingida. Aguardando 65s para tentar novamente...")
-                time.sleep(65)
-            else:
-                print(f"❌ Erro na IA: {e}")
-                raise e
-    return None
-
+# --- 3. AUDITORIA TÉCNICA (REGRAS DE REDAÇÃO E ISOLAMENTO) ---
 
 def processar_lote_completo(manual_ref, nome_pasta, lista_arquivos):
-    """Faz upload dos arquivos filtrados para o Gemini e solicita auditoria cruzada."""
-    model = genai.GenerativeModel(
-        model_name=NOME_MODELO,
-        system_instruction=(
-            "Você é o Auditor-Geral da DIRAD/SDAP. Sua missão é realizar uma auditoria cruzada estrita.\n"
-            "Você receberá apenas os documentos essenciais (Edital, TR, ETP e, se houver, IMR).\n"
-            "1. Compare os dados entre eles: O objeto é o mesmo em todos? As quantidades batem? As justificativas estão alinhadas?\n"
-            "2. Verifique a conformidade de cada um frente ao 'Manual de Padronização' fornecido.\n"
-            "Retorne um relatório estruturado: Grau de Acurácia (0-100%), Conflitos entre Documentos, Falhas frente ao Manual e Texto para Ofício."
-        )
+    instrucao_sistema = (
+        "Você é o Auditor-Geral da DIRAD/SDAP. Redija um Parecer Técnico formal e discursivo.\n\n"
+        "⚠️ REGRA DE OURO (ISOLAMENTO DE CAPÍTULO):\n"
+        "1. Identifique o objeto central (Limpeza, Manutenção Predial, Refrigeração ou Viaturas).\n"
+        "2. Utilize EXCLUSIVAMENTE o capítulo do manual referente a este objeto.\n"
+        "3. Não mencione critérios de outros capítulos.\n\n"
+        "⚠️ REGRAS DE REDAÇÃO INSTITUCIONAL:\n"
+        "1. PROIBIDO: Mencionar nomes de pastas (ex: 'GAP-RJ_LIMPEZA...').\n"
+        "2. OBRIGATÓRIO: Extraia o objeto oficial da licitação do Termo de Referência (TR). Use essa descrição no parágrafo inicial.\n"
+        "3. Inicie o texto diretamente no tópico: '1. Introdução e Objeto'. Não repita títulos externos.\n\n"
+        "⚠️ ESTRUTURA DO TEXTO:\n"
+        "## 1. Introdução e Objeto\n"
+        "## 2. Análise de Conformidade e Acurácia\n"
+        "## 3. Conclusão e Recomendações"
     )
 
+    model = genai.GenerativeModel(model_name=NOME_MODELO, system_instruction=instrucao_sistema)
     arquivos_gemini = [manual_ref]
     temp_remote_files = []
 
     try:
-        print(f"🚀 Enviando {len(lista_arquivos)} arquivos de ouro para a IA...")
         for i, (nome_arq, dados_arq) in enumerate(lista_arquivos):
             nome_seguro = f"tmp_{i}_{os.path.basename(nome_arq)}"
-
             with open(nome_seguro, "wb") as f:
                 f.write(dados_arq)
-
             g_file = genai.upload_file(path=nome_seguro, display_name=nome_seguro)
-
-            while g_file.state.name == "PROCESSING":
-                time.sleep(2)
-                g_file = genai.get_file(g_file.name)
-
+            while g_file.state.name == "PROCESSING": time.sleep(2); g_file = genai.get_file(g_file.name)
             arquivos_gemini.append(g_file)
             temp_remote_files.append(g_file)
             os.remove(nome_seguro)
 
-        prompt = f"Analise o processo de licitação: {nome_pasta}. Realize o cruzamento de dados entre os arquivos fornecidos."
-        resultado = analisar_com_retry(model, [prompt] + arquivos_gemini)
+        prompt = "Auditoria técnica: extraia o objeto oficial do TR/Edital. Proibido citar nome de pastas ou diretórios."
 
-        # Limpeza
-        for gf in temp_remote_files:
+        for tentativa in range(5):
             try:
-                genai.delete_file(gf.name)
-            except:
-                pass
-
-        return resultado
+                response = model.generate_content([prompt] + arquivos_gemini)
+                for gf in temp_remote_files:
+                    try:
+                        genai.delete_file(gf.name)
+                    except:
+                        pass
+                return response.text
+            except Exception as e:
+                if "429" in str(e):
+                    time.sleep(60)
+                else:
+                    raise e
+        return None
     except Exception as e:
-        erro_msg = str(e)
-        print(f"❌ Falha no processamento do lote: {erro_msg}")
-
-        # Limpeza de emergência caso quebre no meio do upload
-        for gf in temp_remote_files:
-            try:
-                genai.delete_file(gf.name)
-            except:
-                pass
-
-        return f"⚠️ AUDITORIA FALHOU PARA ESTE LOTE.\n\nMotivo técnico: {erro_msg}\n\nAção necessária: Verificar manualmente."
+        print(f"❌ Erro IA: {e}");
+        return None
 
 
-# --- 4. VARREDURA E GESTÃO ---
+# --- 4. GOOGLE DOCS (AJUSTE DE BRASÃO PARA 120 PT) ---
 
-def processar_repositorio(service, manual_ref, folder_id):
-    query_pastas = f"'{folder_id}' in parents and mimeType = 'application/vnd.google-apps.folder' and trashed = false"
-    pastas = service.files().list(q=query_pastas).execute().get('files', [])
+def criar_parecer_google_docs(drive_service, docs_service, folder_id, titulo_doc, conteudo_ia):
+    conteudo_limpo = limpar_markdown(conteudo_ia)
+    body = {'name': titulo_doc, 'mimeType': 'application/vnd.google-apps.document', 'parents': [folder_id]}
+    doc = drive_service.files().create(body=body, fields='id').execute()
+    doc_id = doc.get('id')
+
+    header_text = (
+        "\n"  # Linha 1: Brasão
+        "MINISTÉRIO DA DEFESA\n"
+        "COMANDO DA AERONÁUTICA\n"
+        "DIRETORIA DE ADMINISTRAÇÃO DA AERONÁUTICA\n"
+        "SUBDIRETORIA DE APOIO ADMINISTRATIVO\n\n"
+    )
+
+    titulo_central = "PARECER DE CONFORMIDADE\n\n"
+
+    id_imagem_drive = "16F9uAp2v5oGyPSUgNrA3wRnO3Pj2SXPQ"
+    brasao_url = f"https://drive.google.com/thumbnail?authuser=0&sz=w320&id={id_imagem_drive}"
+
+    len_header = len(header_text)
+    len_titulo = len(titulo_central)
+    total_doc_len = 1 + len_header + len_titulo + len(conteudo_limpo) + 2
+
+    requests = [
+        # Inserir Hierarquia
+        {'insertText': {'location': {'index': 1}, 'text': header_text}},
+
+        # Inserir Brasão (Aumentado para 120 PT para impacto visual oficial)
+        {'insertInlineImage': {
+            'location': {'index': 1},
+            'uri': brasao_url,
+            'objectSize': {'height': {'magnitude': 120, 'unit': 'PT'}, 'width': {'magnitude': 120, 'unit': 'PT'}}
+        }},
+
+        # Formatar Cabeçalho: Centralizado e Espaçamento Simples
+        {'updateParagraphStyle': {
+            'range': {'startIndex': 1, 'endIndex': len_header + 1},
+            'paragraphStyle': {'alignment': 'CENTER', 'lineSpacing': 100},
+            'fields': 'alignment,lineSpacing'
+        }},
+
+        # Inserir e Formatar Título: Negrito, Centralizado
+        {'insertText': {'location': {'index': len_header + 2}, 'text': titulo_central}},
+        {'updateTextStyle': {
+            'range': {'startIndex': len_header + 2, 'endIndex': len_header + 2 + len_titulo},
+            'textStyle': {'bold': True},
+            'fields': 'bold'
+        }},
+        {'updateParagraphStyle': {
+            'range': {'startIndex': len_header + 2, 'endIndex': len_header + 2 + len_titulo},
+            'paragraphStyle': {'alignment': 'CENTER'},
+            'fields': 'alignment'
+        }},
+
+        # Inserir Conteúdo da IA
+        {'insertText': {'location': {'index': len_header + len_titulo + 2}, 'text': f"\n{conteudo_limpo}"}},
+
+        # Arial 12 Global
+        {'updateTextStyle': {
+            'range': {'startIndex': 1, 'endIndex': total_doc_len},
+            'textStyle': {'weightedFontFamily': {'fontFamily': 'Arial'}, 'fontSize': {'magnitude': 12, 'unit': 'PT'}},
+            'fields': 'weightedFontFamily,fontSize'
+        }},
+
+        # Formatar Corpo: Justificado e Espaçamento 1.5
+        {'updateParagraphStyle': {
+            'range': {'startIndex': len_header + len_titulo + 2, 'endIndex': total_doc_len},
+            'paragraphStyle': {'alignment': 'JUSTIFIED', 'lineSpacing': 150},
+            'fields': 'alignment,lineSpacing'
+        }}
+    ]
+
+    docs_service.documents().batchUpdate(documentId=doc_id, body={'requests': requests}).execute()
+    return doc_id
+
+
+# --- 5. EXECUÇÃO ---
+
+def executar_fluxo(drive_serv, docs_serv, manual_ref, folder_id):
+    pastas = drive_serv.files().list(
+        q=f"'{folder_id}' in parents and mimeType = 'application/vnd.google-apps.folder' and trashed = false").execute().get(
+        'files', [])
 
     for pasta in pastas:
-        print(f"\n--- 📁 PASTA LIDA: {pasta['name']} ---")
+        if pasta['name'] == "BRASÃO DA REPÚBLICA": continue
+        print(f"\n--- 📁 ANALISANDO: {pasta['name']} ---")
 
-        nome_limpo_rel = "".join(c for c in pasta['name'] if c.isalnum() or c in (' ', '_')).replace(" ", "_")
-        caminho_final = f"relatorios_auditoria/Parecer_{nome_limpo_rel}.txt"
+        arquivos_drive = drive_serv.files().list(q=f"'{pasta['id']}' in parents and trashed = false").execute().get(
+            'files', [])
 
-        if os.path.exists(caminho_final):
-            print(f"⏭️  Pulando a pasta '{pasta['name']}' (Relatório já existe).")
+        if any("Parecer_Tecnico_" in a['name'] for a in arquivos_drive):
+            print("⏭️  Parecer já existente. Pulando...");
             continue
 
-        query_arquivos = f"'{pasta['id']}' in parents and trashed = false"
-        arquivos = service.files().list(q=query_arquivos).execute().get('files', [])
-
-        arquivos_lote = []
-
-        for arq in arquivos:
-            nome_arq = arq['name']
-
-            if nome_arq.lower().endswith(('.pdf', '.docx')) and not nome_arq.startswith('.'):
-
-                # Faz o download para a memória
-                request = service.files().get_media(fileId=arq['id'])
+        lote_ouro = []
+        for arq in arquivos_drive:
+            if arq['name'].lower().endswith(('.pdf', '.docx')):
+                request = drive_serv.files().get_media(fileId=arq['id'])
                 file_io = io.BytesIO()
                 downloader = MediaIoBaseDownload(file_io, request)
-
                 done = False
-                while not done:
-                    _, done = downloader.next_chunk()
+                while not done: _, done = downloader.next_chunk()
+                bytes_arq = file_io.getvalue()
+                eh_ouro, tipo = classificar_documento(arq['name'], bytes_arq)
+                if eh_ouro: lote_ouro.append((arq['name'], bytes_arq))
 
-                bytes_arquivo = file_io.getvalue()
-
-                # --- TRIAGEM LOCAL (V2.0 com Fast-Pass e Fast-Fail) ---
-                eh_valido, tipo_doc = classificar_documento(nome_arq, bytes_arquivo)
-
-                if eh_valido:
-                    print(f"    ✅ Ouro detectado: {nome_arq} -> Classificação: [{tipo_doc}]")
-                    arquivos_lote.append((nome_arq, bytes_arquivo))
-                else:
-                    print(f"    🗑️ Lixo descartado: {nome_arq}")
-
-        if arquivos_lote:
-            print(f"🧠 Lote limpo com {len(arquivos_lote)} documento(s)! Iniciando LLM...")
-            res = processar_lote_completo(manual_ref, pasta['name'], arquivos_lote)
-
-            if res:
-                if not os.path.exists("relatorios_auditoria"):
-                    os.makedirs("relatorios_auditoria")
-                with open(caminho_final, "w", encoding="utf-8") as f:
-                    f.write(res)
-                print(f"💾 Relatório salvo: {caminho_final}")
-        else:
-            print(f"⚠️ Nenhum documento de ouro encontrado na pasta '{pasta['name']}'.")
+        if lote_ouro:
+            print(f"🧠 Redigindo parecer focado...")
+            res_texto = processar_lote_completo(manual_ref, pasta['name'], lote_ouro)
+            if res_texto:
+                nome_doc_drive = f"Parecer_Tecnico_{pasta['name'].replace(' ', '_')}"
+                criar_parecer_google_docs(drive_serv, docs_serv, pasta['id'], nome_doc_drive, res_texto)
+                print("✨ Parecer finalizado com brasão em 120 PT.")
 
 
 if __name__ == "__main__":
     ID_REPOSITORIO = "1sKcyMXIgiXsecEklW3bu3VMv_W1JO4ph"
     try:
-        drive_service = autenticar_drive()
+        dr_s, dc_s = autenticar_servicos()
+        manual = next((f for f in genai.list_files() if f.display_name == "Manual_DIRAD_vFinal"), None)
+        if not manual:
+            manual = genai.upload_file(path="manual_padronizacao.pdf", display_name="Manual_DIRAD_vFinal")
+            while manual.state.name == "PROCESSING": time.sleep(2); manual = genai.get_file(manual.name)
 
-        manual_nome = "Manual_DIRAD_Final"
-        manual_gemini = next((f for f in genai.list_files() if f.display_name == manual_nome), None)
-
-        if not manual_gemini:
-            print("📤 Enviando Manual de Referência...")
-            manual_gemini = genai.upload_file(path="manual_padronizacao.pdf", display_name=manual_nome)
-            while manual_gemini.state.name == "PROCESSING":
-                time.sleep(2)
-                manual_gemini = genai.get_file(manual_gemini.name)
-
-        processar_repositorio(drive_service, manual_gemini, ID_REPOSITORIO)
+        executar_fluxo(dr_s, dc_s, manual, ID_REPOSITORIO)
         print("\n✅ Auditoria finalizada.")
-
     except Exception as e:
         print(f"⚠️ Erro Geral: {e}")
