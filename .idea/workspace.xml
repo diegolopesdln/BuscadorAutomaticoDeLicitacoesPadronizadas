@@ -6,8 +6,6 @@
   <component name="ChangeListManager">
     <list default="true" id="d8b9d63a-0e21-4625-9db4-c4bd4f08249a" name="Changes" comment="feat: estabilização do auditor_inteligente v3.8 com padrão FAB e isolamento de objeto&#10;&#10;Layout Oficial: Implementação do cabeçalho hierárquico com Brasão (120 PT) e título &quot;PARECER DE CONFORMIDADE&quot;.&#10;&#10;Formatação: Ajuste de espaçamento simples (1.0) para cabeçalho e 1.5 para o corpo do texto (Arial 12).&#10;&#10;Prompt v2: Isolamento de capítulos do manual (domínio único) e extração automática do objeto via Termo de Referência.&#10;&#10;Segurança: Proibição de menção a nomes de pastas locais no corpo do parecer.&#10;&#10;Infra: Configuração otimizada para Gemini 2.5 Flash e Paid Tier API.">
       <change beforePath="$PROJECT_DIR$/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/workspace.xml" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/auditor_inteligente.py" beforeDir="false" afterPath="$PROJECT_DIR$/auditor_inteligente.py" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/manual_padronizacao.pdf" beforeDir="false" afterPath="$PROJECT_DIR$/Manual_de_Padronizacao_DIRAD.pdf" afterDir="false" />
     </list>
     <option name="SHOW_DIALOG" value="false" />
     <option name="HIGHLIGHT_CONFLICTS" value="true" />
@@ -37,7 +35,7 @@
     </excluded-from-favorite>
     <option name="RECENT_BRANCH_BY_REPOSITORY">
       <map>
-        <entry key="$PROJECT_DIR$" value="master" />
+        <entry key="$PROJECT_DIR$" value="correção_leitura_manual" />
       </map>
     </option>
     <option name="RECENT_GIT_ROOT_PATH" value="$PROJECT_DIR$" />
@@ -85,7 +83,7 @@
     "RunOnceActivity.typescript.service.memoryLimit.init": "true",
     "ai.playground.ignore.import.keys.banner.in.settings": "true",
     "com.intellij.ml.llm.matterhorn.ej.ui.settings.DefaultModelSelectionForGA.v1": "true",
-    "git-widget-placeholder": "correção__leitura__manual",
+    "git-widget-placeholder": "master",
     "junie.onboarding.icon.badge.shown": "true",
     "last_opened_file_path": "C:/Users/dilop/PycharmProjects/PythonProject1",
     "node.js.detected.package.eslint": "true",
@@ -185,7 +183,15 @@
       <option name="project" value="LOCAL" />
       <updated>1771703790298</updated>
     </task>
-    <option name="localTasksCounter" value="9" />
+    <task id="LOCAL-00009" summary="&quot;feat: upgrade e estabilização de pipeline&#10;&#10;- Implementado Filtro: bloqueio de modelos, minutas e atas administrativas.&#10;- Idempotência: o sistema agora reconhece e pula licitações já existentes no Drive.&#10;- Integração Local: carga do Manual de Padronização via diretório raiz (offline first).&#10;- Resiliência: aumento de timeout (60s) para UASGs de alto volume (GABAER/BAFZ).&#10;- Formatação: restauro do layout oficial FAB no Google Docs (Brasão/Arial 11).&quot;">
+      <option name="closed" value="true" />
+      <created>1771886909660</created>
+      <option name="number" value="00009" />
+      <option name="presentableId" value="LOCAL-00009" />
+      <option name="project" value="LOCAL" />
+      <updated>1771886909660</updated>
+    </task>
+    <option name="localTasksCounter" value="10" />
     <servers />
   </component>
   <component name="TypeScriptGeneratedFilesManager">
@@ -208,7 +214,8 @@
     <MESSAGE value="&quot;Finalizado extrator recursivo de PDFs e organização de pastas&quot;." />
     <MESSAGE value="&quot;refactor: update auditor logic to v5 text-only mode&quot;" />
     <MESSAGE value="feat: estabilização do auditor_inteligente v3.8 com padrão FAB e isolamento de objeto&#10;&#10;Layout Oficial: Implementação do cabeçalho hierárquico com Brasão (120 PT) e título &quot;PARECER DE CONFORMIDADE&quot;.&#10;&#10;Formatação: Ajuste de espaçamento simples (1.0) para cabeçalho e 1.5 para o corpo do texto (Arial 12).&#10;&#10;Prompt v2: Isolamento de capítulos do manual (domínio único) e extração automática do objeto via Termo de Referência.&#10;&#10;Segurança: Proibição de menção a nomes de pastas locais no corpo do parecer.&#10;&#10;Infra: Configuração otimizada para Gemini 2.5 Flash e Paid Tier API." />
-    <option name="LAST_COMMIT_MESSAGE" value="feat: estabilização do auditor_inteligente v3.8 com padrão FAB e isolamento de objeto&#10;&#10;Layout Oficial: Implementação do cabeçalho hierárquico com Brasão (120 PT) e título &quot;PARECER DE CONFORMIDADE&quot;.&#10;&#10;Formatação: Ajuste de espaçamento simples (1.0) para cabeçalho e 1.5 para o corpo do texto (Arial 12).&#10;&#10;Prompt v2: Isolamento de capítulos do manual (domínio único) e extração automática do objeto via Termo de Referência.&#10;&#10;Segurança: Proibição de menção a nomes de pastas locais no corpo do parecer.&#10;&#10;Infra: Configuração otimizada para Gemini 2.5 Flash e Paid Tier API." />
+    <MESSAGE value="&quot;feat: upgrade e estabilização de pipeline&#10;&#10;- Implementado Filtro: bloqueio de modelos, minutas e atas administrativas.&#10;- Idempotência: o sistema agora reconhece e pula licitações já existentes no Drive.&#10;- Integração Local: carga do Manual de Padronização via diretório raiz (offline first).&#10;- Resiliência: aumento de timeout (60s) para UASGs de alto volume (GABAER/BAFZ).&#10;- Formatação: restauro do layout oficial FAB no Google Docs (Brasão/Arial 11).&quot;" />
+    <option name="LAST_COMMIT_MESSAGE" value="&quot;feat: upgrade e estabilização de pipeline&#10;&#10;- Implementado Filtro: bloqueio de modelos, minutas e atas administrativas.&#10;- Idempotência: o sistema agora reconhece e pula licitações já existentes no Drive.&#10;- Integração Local: carga do Manual de Padronização via diretório raiz (offline first).&#10;- Resiliência: aumento de timeout (60s) para UASGs de alto volume (GABAER/BAFZ).&#10;- Formatação: restauro do layout oficial FAB no Google Docs (Brasão/Arial 11).&quot;" />
   </component>
   <component name="XDebuggerManager">
     <breakpoint-manager>
