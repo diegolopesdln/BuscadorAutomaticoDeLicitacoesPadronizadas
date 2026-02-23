@@ -7,7 +7,7 @@
     <list default="true" id="d8b9d63a-0e21-4625-9db4-c4bd4f08249a" name="Changes" comment="feat: estabilização do auditor_inteligente v3.8 com padrão FAB e isolamento de objeto&#10;&#10;Layout Oficial: Implementação do cabeçalho hierárquico com Brasão (120 PT) e título &quot;PARECER DE CONFORMIDADE&quot;.&#10;&#10;Formatação: Ajuste de espaçamento simples (1.0) para cabeçalho e 1.5 para o corpo do texto (Arial 12).&#10;&#10;Prompt v2: Isolamento de capítulos do manual (domínio único) e extração automática do objeto via Termo de Referência.&#10;&#10;Segurança: Proibição de menção a nomes de pastas locais no corpo do parecer.&#10;&#10;Infra: Configuração otimizada para Gemini 2.5 Flash e Paid Tier API.">
       <change beforePath="$PROJECT_DIR$/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/workspace.xml" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/auditor_inteligente.py" beforeDir="false" afterPath="$PROJECT_DIR$/auditor_inteligente.py" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/buscador_pncp.py" beforeDir="false" afterPath="$PROJECT_DIR$/buscador_pncp.py" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/manual_padronizacao.pdf" beforeDir="false" afterPath="$PROJECT_DIR$/Manual_de_Padronizacao_DIRAD.pdf" afterDir="false" />
     </list>
     <option name="SHOW_DIALOG" value="false" />
     <option name="HIGHLIGHT_CONFLICTS" value="true" />
@@ -85,7 +85,7 @@
     "RunOnceActivity.typescript.service.memoryLimit.init": "true",
     "ai.playground.ignore.import.keys.banner.in.settings": "true",
     "com.intellij.ml.llm.matterhorn.ej.ui.settings.DefaultModelSelectionForGA.v1": "true",
-    "git-widget-placeholder": "feature/pipeline-integrado-pncp",
+    "git-widget-placeholder": "correção__leitura__manual",
     "junie.onboarding.icon.badge.shown": "true",
     "last_opened_file_path": "C:/Users/dilop/PycharmProjects/PythonProject1",
     "node.js.detected.package.eslint": "true",
@@ -215,7 +215,7 @@
       <breakpoints>
         <line-breakpoint enabled="true" suspend="THREAD" type="python-line">
           <url>file://$PROJECT_DIR$/orquestrador.py</url>
-          <line>21</line>
+          <line>29</line>
           <option name="timeStamp" value="1" />
         </line-breakpoint>
       </breakpoints>

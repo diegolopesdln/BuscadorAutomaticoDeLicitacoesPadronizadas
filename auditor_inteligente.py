@@ -9,15 +9,21 @@ from google.auth.transport.requests import Request
 from googleapiclient.discovery import build
 from googleapiclient.http import MediaIoBaseDownload
 
+# --- CONFIGURAÇÕES DE AMBIENTE ---
 load_dotenv()
 genai.configure(api_key=os.getenv("GEMINI_API_KEY"))
 SCOPES = ['https://www.googleapis.com/auth/drive', 'https://www.googleapis.com/auth/documents']
 NOME_MODELO = "gemini-2.5-flash"
 
+# --- CONFIGURAÇÃO DO MANUAL LOCAL ---
+# Certifique-se de que o arquivo PDF esteja na mesma pasta deste script
+NOME_MANUAL_LOCAL = "Manual_de_Padronizacao_DIRAD.pdf"
+
 
 def autenticar_servicos():
     creds = None
-    if os.path.exists('token.json'): creds = Credentials.from_authorized_user_file('token.json', SCOPES)
+    if os.path.exists('token.json'):
+        creds = Credentials.from_authorized_user_file('token.json', SCOPES)
     if not creds or not creds.valid:
         if creds and creds.expired and creds.refresh_token:
             creds.refresh(Request())
@@ -27,6 +33,28 @@ def autenticar_servicos():
         with open('token.json', 'w') as token:
             token.write(creds.to_json())
     return build('drive', 'v3', credentials=creds), build('docs', 'v1', credentials=creds)
+
+
+def obter_manual_local_gemini():
+    """Lê o manual da pasta local e faz o upload para o Gemini"""
+    try:
+        caminho_manual = os.path.join(os.path.dirname(__file__), NOME_MANUAL_LOCAL)
+        if not os.path.exists(caminho_manual):
+            print(f"❌ Erro: O arquivo {NOME_MANUAL_LOCAL} não foi encontrado na pasta.")
+            return None
+
+        print(f"📖 Carregando Manual de Referência Local: {NOME_MANUAL_LOCAL}...")
+        g_file = genai.upload_file(path=caminho_manual)
+
+        while g_file.state.name == "PROCESSING":
+            time.sleep(1.5)
+            g_file = genai.get_file(g_file.name)
+
+        print("✅ Manual carregado com sucesso no Gemini.")
+        return g_file
+    except Exception as e:
+        print(f"⚠️ Erro ao carregar manual local: {e}")
+        return None
 
 
 def remover_acentos(txt):
@@ -41,17 +69,15 @@ def limpar_markdown(texto):
 
 def classificar_documento(nome_arq, dados_bytes):
     n_raw = nome_arq.lower()
-    # Remove acentos e caracteres especiais comuns de erro (como ╥ e ╡) para a busca de lixo
     n_norm = remover_acentos(n_raw).replace('╡', 'i').replace('╥', 'e')
 
-    # 🚫 BARREIRA 1: BLOQUEIO ADMINISTRATIVO (Lixo que vem com "TR" no nome)
-    # Incluímos 'declarac', 'regime' e 'comparat' para barrar os erros que você apontou
+    # 🚫 FILTRO SNIPER: Bloqueio de lixo administrativo/numérico
     lixo_fatal = ['memor', 'calcul', 'planilh', 'orcament', 'encargo', 'tribut', 'art', 'cronogram', 'mapa', 'demanda',
-                  'declarac', 'regime', 'comparat']
+                  'declarac', 'regime', 'comparat', 'modelo', 'minuta', 'proposta', 'ata']
     if any(x in n_norm for x in lixo_fatal):
         return False, None
 
-    # ✨ BARREIRA 2: IDENTIFICAÇÃO DO OURO (Regex aceita caracteres corrompidos)
+    # ✨ DOCUMENTOS DE OURO (Regex para capturar erros de encoding)
     if re.search(r'termo de refer.ncia', n_raw) or re.search(r'\btr\b', n_norm) or '- tr' in n_norm: return True, "TR"
     if re.search(r'estudo t.cnico', n_raw) or 'etp' in n_norm: return True, "ETP"
     if 'imr' in n_norm or 'medicao de resultado' in n_norm: return True, "IMR"
@@ -61,10 +87,11 @@ def classificar_documento(nome_arq, dados_bytes):
 
 
 def processar_lote_completo(manual_ref, nome_pasta, lista_arquivos, ausentes):
-    instrucao = "Você é o Auditor-Geral da DIRAD/SDAP. Redija um Parecer Técnico formal e analítico."
+    instrucao = "Você é o Auditor-Geral da DIRAD/SDAP. Redija um Parecer Técnico formal e analítico, baseando-se no Manual de Padronização fornecido."
     model = genai.GenerativeModel(model_name=NOME_MODELO, system_instruction=instrucao)
-    arquivos_gemini = [manual_ref];
+    arquivos_gemini = [manual_ref]
     temp_remote_files = []
+
     try:
         for i, (nome_arq, dados_arq) in enumerate(lista_arquivos):
             path = f"tmp_{i}.pdf"
@@ -72,11 +99,13 @@ def processar_lote_completo(manual_ref, nome_pasta, lista_arquivos, ausentes):
                 f.write(dados_arq)
             g_file = genai.upload_file(path=path)
             while g_file.state.name == "PROCESSING": time.sleep(1.5); g_file = genai.get_file(g_file.name)
-            arquivos_gemini.append(g_file);
-            temp_remote_files.append(g_file);
+            arquivos_gemini.append(g_file)
+            temp_remote_files.append(g_file)
             os.remove(path)
 
-        response = model.generate_content([f"Audite a licitação {nome_pasta}"] + arquivos_gemini)
+        prompt = f"Realize a auditoria da licitação {nome_pasta}. Verifique a conformidade dos itens e cite se faltam documentos: {', '.join(ausentes)}."
+        response = model.generate_content([prompt] + arquivos_gemini)
+
         for gf in temp_remote_files:
             try:
                 genai.delete_file(gf.name)
@@ -85,16 +114,16 @@ def processar_lote_completo(manual_ref, nome_pasta, lista_arquivos, ausentes):
         return response.text
     except Exception as e:
         if "400" in str(e) or "limit" in str(e).lower():
-            print(f"   ⚠️ Limite de páginas atingido. Ejetando carga pesada...")
+            print(f"   ⚠️ Lote excede 1000 páginas. Removendo arquivo pesado e re-tentando...")
             return processar_lote_completo(manual_ref, nome_pasta, lista_arquivos[:-1],
-                                           ausentes + ["Arquivo omitido por exceder limite do modelo"])
+                                           ausentes + ["Arquivo omitido por limite de tamanho"])
         return None
 
 
 def criar_parecer_google_docs(drive_serv, docs_serv, folder_id, titulo_doc, conteudo_ia):
     conteudo_limpo = limpar_markdown(conteudo_ia)
     body = {'name': titulo_doc, 'mimeType': 'application/vnd.google-apps.document', 'parents': [folder_id]}
-    doc = drive_serv.files().create(body=body, fields='id').execute();
+    doc = drive_serv.files().create(body=body, fields='id').execute()
     doc_id = doc.get('id')
 
     h = "\nMINISTÉRIO DA DEFESA\nCOMANDO DA AERONÁUTICA\nDIRETORIA DE ADMINISTRAÇÃO DA AERONÁUTICA\nSUBDIRETORIA DE APOIO ADMINISTRATIVO\n\n"
@@ -144,7 +173,7 @@ def auditar_pastas_especificas(drive_serv, docs_serv, manual_ref, lista_ids):
         arquivos = drive_serv.files().list(q=f"'{fid}' in parents and trashed = false",
                                            fields='files(id, name)').execute().get('files', [])
 
-        lote_ouro = [];
+        lote_ouro = []
         checklist = {"TR": False, "ETP": False, "EDITAL": False, "IMR": False}
         ids_processados = set()
 
@@ -155,7 +184,7 @@ def auditar_pastas_especificas(drive_serv, docs_serv, manual_ref, lista_ids):
                 data = drive_serv.files().get_media(fileId=arq['id']).execute()
                 ouro, tipo = classificar_documento(arq['name'], data)
                 if ouro:
-                    lote_ouro.append((arq['name'], data));
+                    lote_ouro.append((arq['name'], data))
                     checklist[tipo] = True
                     print(f"{arq['name'][:48]:<50} | ✅ VALIDO ({tipo})")
                 else:
@@ -166,5 +195,6 @@ def auditar_pastas_especificas(drive_serv, docs_serv, manual_ref, lista_ids):
         if lote_ouro:
             print(f"🧠 Gerando Parecer...");
             res = processar_lote_completo(manual_ref, pasta['name'], lote_ouro, ausentes)
-            if res: criar_parecer_google_docs(drive_serv, docs_serv, fid, f"Parecer_{pasta['name']}", res); print(
-                "✨ Sucesso.")
+            if res:
+                criar_parecer_google_docs(drive_serv, docs_serv, fid, f"Parecer_{pasta['name']}", res)
+                print("✨ Sucesso.")
