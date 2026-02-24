@@ -1,6 +1,10 @@
 import os, io, re, time, warnings, unicodedata
 from dotenv import load_dotenv
 
+import base64
+from email.message import EmailMessage
+
+
 warnings.filterwarnings("ignore", category=FutureWarning)
 import google.generativeai as genai
 from google.oauth2.credentials import Credentials
@@ -9,10 +13,12 @@ from google.auth.transport.requests import Request
 from googleapiclient.discovery import build
 from googleapiclient.http import MediaIoBaseDownload
 
+
+
 # --- CONFIGURAÇÕES DE AMBIENTE ---
 load_dotenv()
 genai.configure(api_key=os.getenv("GEMINI_API_KEY"))
-SCOPES = ['https://www.googleapis.com/auth/drive', 'https://www.googleapis.com/auth/documents']
+SCOPES = ['https://www.googleapis.com/auth/drive', 'https://www.googleapis.com/auth/documents', 'https://www.googleapis.com/auth/gmail.send']
 NOME_MODELO = "gemini-2.5-flash"
 
 # --- CONFIGURAÇÃO DO MANUAL LOCAL ---
@@ -79,8 +85,32 @@ def autenticar_servicos():
             creds = flow.run_local_server(port=0)
         with open('token.json', 'w') as token:
             token.write(creds.to_json())
-    return build('drive', 'v3', credentials=creds), build('docs', 'v1', credentials=creds)
+    return build('drive', 'v3', credentials=creds), build('docs', 'v1', credentials=creds), build('gmail', 'v1', credentials=creds)
 
+
+def enviar_notificacao_email(gmail_serv, destinatario, assunto, corpo):
+    try:
+        # 1. Montagem do Objeto de E-mail
+        msg = EmailMessage()
+        msg.set_content(corpo)  # Define o texto do e-mail
+        msg['To'] = destinatario  # E-mail de destino (ex: seu e-mail do FAB)
+        msg['From'] = 'me'  # Indica que o remetente é o dono do token.json
+        msg['Subject'] = assunto  # Assunto que aparecerá na caixa de entrada
+
+        # 2. O "Pulo do Gato": Codificação Base64
+        # A API do Gmail não aceita o objeto 'msg' diretamente.
+        # Precisamos transformar o e-mail em bytes (.as_bytes())
+        # e depois em uma string Base64 segura para URL.
+        raw_msg = base64.urlsafe_b64encode(msg.as_bytes()).decode()
+
+        # 3. Disparo via API
+        # O método .send() envia o pacote codificado para os servidores do Google
+        gmail_serv.users().messages().send(userId='me', body={'raw': raw_msg}).execute()
+
+        print(f"📧 E-mail de status enviado para {destinatario}")
+
+    except Exception as e:
+        print(f"⚠️ Falha ao enviar e-mail: {e}")
 
 def obter_manual_local_gemini():
     try:

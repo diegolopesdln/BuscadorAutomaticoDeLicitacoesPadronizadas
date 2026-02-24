@@ -4,8 +4,10 @@
     <option name="autoReloadType" value="SELECTIVE" />
   </component>
   <component name="ChangeListManager">
-    <list default="true" id="d8b9d63a-0e21-4625-9db4-c4bd4f08249a" name="Changes" comment="&quot;feat: prompt e cabeçalho aprimorados&quot;">
+    <list default="true" id="d8b9d63a-0e21-4625-9db4-c4bd4f08249a" name="Changes" comment="&quot;feat: release final do sistema vigilante v1.0 (Sniper 3.0)&quot;">
       <change beforePath="$PROJECT_DIR$/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/workspace.xml" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/Manual_de_Padronizacao_DIRAD.pdf" beforeDir="false" afterPath="$PROJECT_DIR$/Manual_de_Padronizacao_DIRAD.pdf" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/auditor_inteligente.py" beforeDir="false" afterPath="$PROJECT_DIR$/auditor_inteligente.py" afterDir="false" />
     </list>
     <option name="SHOW_DIALOG" value="false" />
     <option name="HIGHLIGHT_CONFLICTS" value="true" />
@@ -35,7 +37,7 @@
     </excluded-from-favorite>
     <option name="RECENT_BRANCH_BY_REPOSITORY">
       <map>
-        <entry key="$PROJECT_DIR$" value="notificação_whatsapp" />
+        <entry key="$PROJECT_DIR$" value="master" />
       </map>
     </option>
     <option name="RECENT_GIT_ROOT_PATH" value="$PROJECT_DIR$" />
@@ -83,7 +85,7 @@
     "RunOnceActivity.typescript.service.memoryLimit.init": "true",
     "ai.playground.ignore.import.keys.banner.in.settings": "true",
     "com.intellij.ml.llm.matterhorn.ej.ui.settings.DefaultModelSelectionForGA.v1": "true",
-    "git-widget-placeholder": "automatizar__rotina__diária",
+    "git-widget-placeholder": "refactor/prompt-engineering",
     "junie.onboarding.icon.badge.shown": "true",
     "last_opened_file_path": "C:/Users/dilop/PycharmProjects/PythonProject1",
     "node.js.detected.package.eslint": "true",
