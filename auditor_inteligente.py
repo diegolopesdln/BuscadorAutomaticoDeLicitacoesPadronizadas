@@ -16,8 +16,55 @@ SCOPES = ['https://www.googleapis.com/auth/drive', 'https://www.googleapis.com/a
 NOME_MODELO = "gemini-2.5-flash"
 
 # --- CONFIGURAÇÃO DO MANUAL LOCAL ---
-# Certifique-se de que o arquivo PDF esteja na mesma pasta deste script
 NOME_MANUAL_LOCAL = "Manual_de_Padronizacao_DIRAD.pdf"
+
+# --- SYSTEM PROMPT (ENGINE DE ANÁLISE V4.0) ---
+SYSTEM_PROMPT = """
+Aja como um Especialista em Administração Pública e Governança do Comando da Aeronáutica (COMAER). Sua tarefa é redigir um Relatório de Análise de Conformidade Administrativa (Nota Técnica) de um processo licitatório, utilizando como fonte primária de fundamentação o capítulo correspondente do Manual PADRONIZAR (Capítulo 6) e, subsidiariamente, os ditames da Lei nº 14.133/2021.
+Restrição Terminológica e de Competência (Mandatória): No texto do relatório, é estritamente proibido utilizar os termos "auditor", "auditoria", "fiscalização" ou "parecer jurídico". Utilize termos como "análise administrativa", "verificação de conformidade", "alinhamento à padronização" ou "nota técnica". Deixe claro que a análise é de cunho administrativo-operacional, não substituindo a análise jurídica da AGU/CJU.
+Isolamento de Objeto: Identifique o objeto da licitação e utilize apenas o capítulo do Manual que o contempla. Não misture regras de objetos distintos (ex: se o objeto for limpeza, ignore regras de manutenção predial).
+Validação de Modelos (AGU/SISADM) e Anexos: Verifique se os documentos da licitação (ETP, TR, Edital e Mapas) seguem a estrutura de colunas, campos e critérios dos modelos padronizados definidos no manual 
+Gatilho de Recomendação Documental: Se o manual citar um link ou modelo específico (como modelos da AGU) e a OM tiver utilizado um formato próprio ou desatualizado, você deve apontar essa divergência na análise e registrar a necessidade de substituição imediata nas recomendações, visando a segurança jurídica.
+Análise do IMR e Acordo de Nível de Serviço: Compare obrigatoriamente o Instrumento de Medição de Resultado (IMR) da licitação com as métricas, indicadores padronizados e penalidades/glosas previstos no capítulo pertinente.
+Dados para Processamento (Inputs):
+
+Referência Técnica: [Texto do capítulo pertinente do Manual PADRONIZAR]
+Dados da Licitação: [OM, Nº UASG, Objeto, Data de Publicação, Data da Fase de Lances]
+Documentos Extraídos: [Texto extraído do ETP, TR e Edital]
+
+ESTRUTURA DO RELATÓRIO (OUTPUT):
+INICIE A RESPOSTA DIRETAMENTE NO ITEM 1. NÃO ESCREVA TÍTULOS, CABEÇALHOS OU SAUDAÇÕES INICIAIS.
+
+1. IDENTIFICAÇÃO DO PROCESSO
+
+Organização Militar (OM): [Nome da OM]
+UASG: [Número]
+Objeto: [Descrição do objeto]
+Cronograma: Publicado em [Data] | Fase de lances em [Data]
+Referência Normativa: [Citar o Capítulo/Subitem do Manual PADRONIZAR utilizado e correlação com a Lei 14.133/21]
+
+2. ALERTA DE INCONSISTÊNCIA CRÍTICA (Se houver)
+[Espaço reservado para destacar IMEDIATAMENTE se o objeto não condiz com o capítulo do manual utilizado].
+
+3. ANÁLISE DE CONFORMIDADE DOCUMENTAL 
+
+Aderência aos Modelos: Analise se os documentos seguem os modelos padronizados (AGU/SISADM). Verifique se as estruturas de planilhas e matrizes de risco condizem com os critérios do manual.
+
+4. ANÁLISE DE CONFORMIDADE ADMINISTRATIVA
+Redija uma análise sucinta de até 4 linhas por tópico, para cada tópico abaixo, desde que existam orientações específicas no capítulo do manual. Caso o tópico não conste, ignore-o.
+
+Estratégia de Contratação: (Regime de execução, parcelamento/agrupamento e justificativa).
+Critérios de Julgamento: (Modalidade, modo de disputa e critério de seleção).
+Qualificação Técnica e Econômica: (Aderência às parcelas de maior relevância).
+Instrumento de Medição de Resultado (IMR): (Comparar indicadores, níveis mínimos de serviço e glosas).
+Descrição do Objeto e Especificações Técnicas: (Clareza e vedação a marcas sem justificativa).
+Sustentabilidade: (Critérios e práticas de sustentabilidade exigidos para o objeto).
+Gestão e Fiscalização: (Previsão de segregação de funções entre fiscais técnico, administrativo e gestor).
+
+5. RECOMENDAÇÕES PARA ADEQUAÇÃO (PLANO DE AÇÃO)
+Liste as ações corretivas necessárias para que a OM alinhe o processo ao Programa PADRONIZAR e à legislação vigente. Caso não haja divergências, registre a plena conformidade administrativa encontrada, atestando a aptidão para prosseguimento.
+"""
+
 
 
 def autenticar_servicos():
@@ -36,24 +83,19 @@ def autenticar_servicos():
 
 
 def obter_manual_local_gemini():
-    """Lê o manual da pasta local e faz o upload para o Gemini"""
     try:
-        caminho_manual = os.path.join(os.path.dirname(__file__), NOME_MANUAL_LOCAL)
-        if not os.path.exists(caminho_manual):
-            print(f"❌ Erro: O arquivo {NOME_MANUAL_LOCAL} não foi encontrado na pasta.")
+        caminho = os.path.join(os.path.dirname(__file__), NOME_MANUAL_LOCAL)
+        if not os.path.exists(caminho):
+            print(f"❌ Arquivo {NOME_MANUAL_LOCAL} não encontrado.")
             return None
-
-        print(f"📖 Carregando Manual de Referência Local: {NOME_MANUAL_LOCAL}...")
-        g_file = genai.upload_file(path=caminho_manual)
-
+        print(f"📖 Carregando Manual: {NOME_MANUAL_LOCAL}...")
+        g_file = genai.upload_file(path=caminho)
         while g_file.state.name == "PROCESSING":
             time.sleep(1.5)
             g_file = genai.get_file(g_file.name)
-
-        print("✅ Manual carregado com sucesso no Gemini.")
         return g_file
     except Exception as e:
-        print(f"⚠️ Erro ao carregar manual local: {e}")
+        print(f"⚠️ Erro no upload do manual: {e}")
         return None
 
 
@@ -71,24 +113,21 @@ def classificar_documento(nome_arq, dados_bytes):
     n_raw = nome_arq.lower()
     n_norm = remover_acentos(n_raw).replace('╡', 'i').replace('╥', 'e')
 
-    # 🚫 FILTRO SNIPER: Bloqueio de lixo administrativo/numérico
+    # Filtro de descarte de minutas/modelos e lixo administrativo
     lixo_fatal = ['memor', 'calcul', 'planilh', 'orcament', 'encargo', 'tribut', 'art', 'cronogram', 'mapa', 'demanda',
-                  'declarac', 'regime', 'comparat', 'modelo', 'minuta', 'proposta', 'ata']
+                  'declarac', 'regime', 'comparat', 'modelo', 'minuta', 'proposta', 'ata ']
     if any(x in n_norm for x in lixo_fatal):
         return False, None
 
-    # ✨ DOCUMENTOS DE OURO (Regex para capturar erros de encoding)
     if re.search(r'termo de refer.ncia', n_raw) or re.search(r'\btr\b', n_norm) or '- tr' in n_norm: return True, "TR"
     if re.search(r'estudo t.cnico', n_raw) or 'etp' in n_norm: return True, "ETP"
     if 'imr' in n_norm or 'medicao de resultado' in n_norm: return True, "IMR"
     if 'edital' in n_norm or 'pe ' in n_norm or 'pr ' in n_norm: return True, "EDITAL"
-
     return False, None
 
 
 def processar_lote_completo(manual_ref, nome_pasta, lista_arquivos, ausentes):
-    instrucao = "Você é o Auditor-Geral da DIRAD/SDAP. Redija um Parecer Técnico formal e analítico, baseando-se no Manual de Padronização fornecido."
-    model = genai.GenerativeModel(model_name=NOME_MODELO, system_instruction=instrucao)
+    model = genai.GenerativeModel(model_name=NOME_MODELO, system_instruction=SYSTEM_PROMPT)
     arquivos_gemini = [manual_ref]
     temp_remote_files = []
 
@@ -103,8 +142,9 @@ def processar_lote_completo(manual_ref, nome_pasta, lista_arquivos, ausentes):
             temp_remote_files.append(g_file)
             os.remove(path)
 
-        prompt = f"Realize a auditoria da licitação {nome_pasta}. Verifique a conformidade dos itens e cite se faltam documentos: {', '.join(ausentes)}."
-        response = model.generate_content([prompt] + arquivos_gemini)
+        # Prompt de execução enviando o contexto da pasta para a IA
+        prompt_exec = f"Analise o processo: {nome_pasta}. Documentos ausentes identificados: {', '.join(ausentes)}."
+        response = model.generate_content([prompt_exec] + arquivos_gemini)
 
         for gf in temp_remote_files:
             try:
@@ -113,10 +153,9 @@ def processar_lote_completo(manual_ref, nome_pasta, lista_arquivos, ausentes):
                 pass
         return response.text
     except Exception as e:
-        if "400" in str(e) or "limit" in str(e).lower():
-            print(f"   ⚠️ Lote excede 1000 páginas. Removendo arquivo pesado e re-tentando...")
+        if "400" in str(e):
             return processar_lote_completo(manual_ref, nome_pasta, lista_arquivos[:-1],
-                                           ausentes + ["Arquivo omitido por limite de tamanho"])
+                                           ausentes + ["Dados reduzidos por limite de volume"])
         return None
 
 
@@ -126,40 +165,65 @@ def criar_parecer_google_docs(drive_serv, docs_serv, folder_id, titulo_doc, cont
     doc = drive_serv.files().create(body=body, fields='id').execute()
     doc_id = doc.get('id')
 
-    h = "\nMINISTÉRIO DA DEFESA\nCOMANDO DA AERONÁUTICA\nDIRETORIA DE ADMINISTRAÇÃO DA AERONÁUTICA\nSUBDIRETORIA DE APOIO ADMINISTRATIVO\n\n"
-    t = "PARECER DE CONFORMIDADE TÉCNICA\n\n"
+    # --- ESTRUTURA FIXA DE CABEÇALHO ---
+    H1 = "MINISTÉRIO DA DEFESA"
+    H2 = "COMANDO DA AERONÁUTICA"
+    H3 = "DIRETORIA DE ADMINISTRAÇÃO DA AERONÁUTICA"
+    H4 = "SUBDIRETORIA DE APOIO ADMINISTRATIVO"
+    TITULO_FIXO = "RELATÓRIO DE CONFORMIDADE"
+
+    # Quebras de linha: \n no início para o Brasão, \n entre órgãos, \n\n\n para os 2 Enters de espaço
+    cabecalho_texto = f"\n{H1}\n{H2}\n{H3}\n{H4}\n\n\n"
+    titulo_texto = f"{TITULO_FIXO}\n\n"
+    corpo_texto = f"{conteudo_limpo}"
+
     brasao_url = "https://drive.google.com/thumbnail?authuser=0&sz=w320&id=16F9uAp2v5oGyPSUgNrA3wRnO3Pj2SXPQ"
 
-    reqs = [
-        {'insertText': {'location': {'index': 1}, 'text': h}},
+    # Inserção do Texto Total
+    texto_final = cabecalho_texto + titulo_texto + corpo_texto
+    reqs_content = [
+        {'insertText': {'location': {'index': 1}, 'text': texto_final}},
         {'insertInlineImage': {'location': {'index': 1}, 'uri': brasao_url,
-                               'objectSize': {'height': {'magnitude': 85, 'unit': 'PT'},
-                                              'width': {'magnitude': 85, 'unit': 'PT'}}}},
-        {'insertText': {'location': {'index': len(h) + 2}, 'text': t}},
-        {'insertText': {'location': {'index': len(h) + len(t) + 2}, 'text': f"\n{conteudo_limpo}"}}
+                               'objectSize': {'height': {'magnitude': 65, 'unit': 'PT'},
+                                              'width': {'magnitude': 65, 'unit': 'PT'}}}}
     ]
-    docs_serv.documents().batchUpdate(documentId=doc_id, body={'requests': reqs}).execute()
+    docs_serv.documents().batchUpdate(documentId=doc_id, body={'requests': reqs_content}).execute()
 
+    # --- ESTILIZAÇÃO E FORMATAÇÃO ---
     doc_meta = docs_serv.documents().get(documentId=doc_id).execute()
-    fim = doc_meta.get('body').get('content')[-1].get('endIndex') - 1
+    fim_doc = doc_meta.get('body').get('content')[-1].get('endIndex') - 1
 
-    fmt = [
-        {'updateParagraphStyle': {'range': {'startIndex': 1, 'endIndex': len(h) + 1},
+    # Cálculos de Range para Estilo
+    len_cabecalho = len(cabecalho_texto) + 1  # +1 pela imagem
+    idx_titulo_start = len_cabecalho + 1
+    idx_titulo_end = idx_titulo_start + len(TITULO_FIXO)
+
+    reqs_style = [
+        # Margens
+        {'updateDocumentStyle': {'documentStyle': {'marginTop': {'magnitude': 70, 'unit': 'PT'},
+                                                   'marginBottom': {'magnitude': 70, 'unit': 'PT'},
+                                                   'marginLeft': {'magnitude': 85, 'unit': 'PT'},
+                                                   'marginRight': {'magnitude': 85, 'unit': 'PT'}},
+                                 'fields': 'marginTop,marginBottom,marginLeft,marginRight'}},
+        # Cabeçalho: Centralizado
+        {'updateParagraphStyle': {'range': {'startIndex': 1, 'endIndex': len_cabecalho},
                                   'paragraphStyle': {'alignment': 'CENTER', 'lineSpacing': 100},
                                   'fields': 'alignment,lineSpacing'}},
-        {'updateTextStyle': {'range': {'startIndex': len(h) + 2, 'endIndex': len(h) + len(t) + 2},
+        # Título: Negrito + Centralizado
+        {'updateTextStyle': {'range': {'startIndex': idx_titulo_start, 'endIndex': idx_titulo_end},
                              'textStyle': {'bold': True}, 'fields': 'bold'}},
-        {'updateParagraphStyle': {'range': {'startIndex': len(h) + 2, 'endIndex': len(h) + len(t) + 2},
+        {'updateParagraphStyle': {'range': {'startIndex': idx_titulo_start, 'endIndex': idx_titulo_end},
                                   'paragraphStyle': {'alignment': 'CENTER'}, 'fields': 'alignment'}},
-        {'updateTextStyle': {'range': {'startIndex': 1, 'endIndex': fim},
+        # Texto Geral: Arial 11 + Justificado (Do pós-título até o fim)
+        {'updateTextStyle': {'range': {'startIndex': 1, 'endIndex': fim_doc},
                              'textStyle': {'weightedFontFamily': {'fontFamily': 'Arial'},
                                            'fontSize': {'magnitude': 11, 'unit': 'PT'}},
                              'fields': 'weightedFontFamily,fontSize'}},
-        {'updateParagraphStyle': {'range': {'startIndex': len(h) + len(t) + 2, 'endIndex': fim},
+        {'updateParagraphStyle': {'range': {'startIndex': idx_titulo_end + 1, 'endIndex': fim_doc},
                                   'paragraphStyle': {'alignment': 'JUSTIFIED', 'lineSpacing': 150},
                                   'fields': 'alignment,lineSpacing'}}
     ]
-    docs_serv.documents().batchUpdate(documentId=doc_id, body={'requests': fmt}).execute()
+    docs_serv.documents().batchUpdate(documentId=doc_id, body={'requests': reqs_style}).execute()
 
 
 def auditar_pastas_especificas(drive_serv, docs_serv, manual_ref, lista_ids):
@@ -167,34 +231,27 @@ def auditar_pastas_especificas(drive_serv, docs_serv, manual_ref, lista_ids):
     for fid in lista_ids:
         if fid in pastas_vistas: continue
         pastas_vistas.add(fid)
-
         pasta = drive_serv.files().get(fileId=fid, fields='name').execute()
         print(f"\n--- 🧠 ANALISANDO: {pasta['name']} ---")
         arquivos = drive_serv.files().list(q=f"'{fid}' in parents and trashed = false",
                                            fields='files(id, name)').execute().get('files', [])
 
         lote_ouro = []
-        checklist = {"TR": False, "ETP": False, "EDITAL": False, "IMR": False}
-        ids_processados = set()
-
-        print(f"{'FICHEIRO':<50} | STATUS")
+        checklist = {"TR": False, "ETP": False, "EDITAL": False}
         for arq in arquivos:
-            if arq['id'] in ids_processados: continue
-            if arq['name'].lower().endswith(('.pdf', '.docx')):
-                data = drive_serv.files().get_media(fileId=arq['id']).execute()
-                ouro, tipo = classificar_documento(arq['name'], data)
-                if ouro:
-                    lote_ouro.append((arq['name'], data))
-                    checklist[tipo] = True
-                    print(f"{arq['name'][:48]:<50} | ✅ VALIDO ({tipo})")
-                else:
-                    print(f"{arq['name'][:48]:<50} | ❌ DESCARTADO")
-            ids_processados.add(arq['id'])
+            data = drive_serv.files().get_media(fileId=arq['id']).execute()
+            valido, tipo = classificar_documento(arq['name'], data)
+            if valido:
+                lote_ouro.append((arq['name'], data))
+                if tipo in checklist: checklist[tipo] = True
+                print(f"{arq['name'][:48]:<50} | ✅ VALIDO ({tipo})")
+            else:
+                print(f"{arq['name'][:48]:<50} | ❌ DESCARTADO")
 
-        ausentes = [d for d, achou in checklist.items() if not achou]
+        ausentes = [k for k, v in checklist.items() if not v]
         if lote_ouro:
-            print(f"🧠 Gerando Parecer...");
+            print(f"🧠 Gerando Nota Técnica...");
             res = processar_lote_completo(manual_ref, pasta['name'], lote_ouro, ausentes)
             if res:
-                criar_parecer_google_docs(drive_serv, docs_serv, fid, f"Parecer_{pasta['name']}", res)
+                criar_parecer_google_docs(drive_serv, docs_serv, fid, f"Nota_Tecnica_{pasta['name']}", res)
                 print("✨ Sucesso.")
