@@ -89,19 +89,19 @@ def extrair_e_subir_recursivo(service, content, nome_ref, folder_id):
         print(f"         ☁️ Enviando: {os.path.basename(nome_ref)}")
 
 
-def processar_arquivos(service, cnpj, ano, seq, unidade, num, objeto):
-    nome_pasta_final = f"{unidade}_{objeto}_{num}_{ano}".replace("/", "-")
+def processar_arquivos(service, cnpj, ano, seq, unidade, num, objeto_resumo, objeto_completo):
+    nome_pasta_final = f"{unidade}_{objeto_resumo}_{num}_{ano}".replace("/", "-")
 
-    # Verifica existência no Drive
     query = f"name='{nome_pasta_final}' and '{ID_PASTA_RAIZ}' in parents and trashed=false"
     check = service.files().list(q=query, fields='files(id)').execute().get('files', [])
 
     if check:
-        print(f"   ✨ Match: {unidade} - {objeto} (📂 Já se encontra na pasta)")
-        return None
+        print(f"   ✨ Match: {unidade} - {objeto_resumo} (📂 Já se encontra na pasta)")
+        # Retorna o dicionário mesmo que já exista, para o e-mail poder listar se necessário
+        return {"id": check[0].get('id'), "novo": False, "unidade": unidade, "objeto": objeto_completo,
+                "numero": f"{num}/{ano}"}
 
-    # Se for novo download
-    print(f"   ✨ Match: {unidade} - {objeto}")
+    print(f"   ✨ Match: {unidade} - {objeto_resumo}")
     id_destino = criar_pasta_drive(service, nome_pasta_final, ID_PASTA_RAIZ)
     url_base = f"https://pncp.gov.br/api/pncp/v1/orgaos/{cnpj}/compras/{ano}/{seq}/arquivos"
 
@@ -113,7 +113,10 @@ def processar_arquivos(service, cnpj, ano, seq, unidade, num, objeto):
                                        headers={'User-Agent': 'Mozilla/5.0'}, timeout=45)
                 if doc_res.status_code == 200:
                     extrair_e_subir_recursivo(service, doc_res.content, arq.get('nomeArquivo') or 'doc', id_destino)
-            return id_destino
+
+            # Retorna o dicionário completo após o sucesso
+            return {"id": id_destino, "novo": True, "unidade": unidade, "objeto": objeto_completo,
+                    "numero": f"{num}/{ano}"}
     except:
         return None
 
@@ -121,7 +124,7 @@ def processar_arquivos(service, cnpj, ano, seq, unidade, num, objeto):
 def executar_busca_diaria():
     print("🛰️  Iniciando Varredura PNCP...")
     service = get_drive_service()
-    pastas_ids = []
+    lista_licitacoes = [] # Mudamos de pastas_ids para lista_licitacoes
     uasgs_verificadas = []
 
     fim = datetime.now().strftime("%Y%m%d")
@@ -136,35 +139,31 @@ def executar_busca_diaria():
                 "cnpj": "00394429000100", "pagina": 1
             }
             try:
-                r = requests.get("https://pncp.gov.br/api/consulta/v1/contratacoes/publicacao", params=params,
-                                 timeout=60)
+                r = requests.get("https://pncp.gov.br/api/consulta/v1/contratacoes/publicacao", params=params, timeout=60)
                 if r.status_code == 200:
                     sucesso_conexao = True
                     dados = r.json().get("data", [])
 
-                    if not dados:
-                        # Feedback visual de que a UASG foi consultada mas está vazia
-                        print(f"   🔎 {nome}: Nenhuma licitação encontrada.")
-                    else:
-                        for item in dados:
-                            obj_m = verificar_match(item.get("objetoCompra", ""))
-                            if obj_m:
-                                id_p = processar_arquivos(service, "00394429000100", item.get("anoCompra"),
-                                                          item.get("sequencialCompra"), nome, item.get("numeroCompra"),
-                                                          obj_m)
-                                if id_p and id_p not in pastas_ids:
-                                    pastas_ids.append(id_p)
-
-                    break  # INTERRUPÇÃO CRÍTICA: Se deu 200, sai do loop de tentativas
+                    for item in dados:
+                        obj_resumo = verificar_match(item.get("objetoCompra", ""))
+                        if obj_resumo:
+                            # Agora passamos também o objetoCompra completo do PNCP
+                            resultado = processar_arquivos(
+                                service, "00394429000100", item.get("anoCompra"),
+                                item.get("sequencialCompra"), nome, item.get("numeroCompra"),
+                                obj_resumo, item.get("objetoCompra")
+                            )
+                            if resultado and resultado['novo']:
+                                lista_licitacoes.append(resultado)
+                    break
             except:
                 if tentativa < 2: time.sleep(1.5)
 
         if sucesso_conexao:
             uasgs_verificadas.append(nome)
-
         time.sleep(0.3)
 
-    # Relatório Final
+    # --- BLOCO DE RELATÓRIO FINAL (O PAINEL DE CONTROLE) ---
     uasgs_faltantes = [n for n in NOMES_UASG.values() if n not in uasgs_verificadas]
     print(f"\n📊 PAINEL DE CONTROLE: {len(uasgs_verificadas)}/{len(NOMES_UASG)} UASGs patrulhadas com sucesso.")
 
@@ -175,4 +174,5 @@ def executar_busca_diaria():
     else:
         print("✅ Operação completa: Todas as unidades responderam ao chamado.")
 
-    return pastas_ids
+    # Retornamos a lista de dicionários para o orquestrador montar o e-mail
+    return lista_licitacoes
