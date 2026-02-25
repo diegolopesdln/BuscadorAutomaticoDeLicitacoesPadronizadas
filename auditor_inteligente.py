@@ -88,29 +88,31 @@ def autenticar_servicos():
     return build('drive', 'v3', credentials=creds), build('docs', 'v1', credentials=creds), build('gmail', 'v1', credentials=creds)
 
 
-def enviar_notificacao_email(gmail_serv, destinatario, assunto, corpo):
+def enviar_notificacao_email(gmail_serv, destinatario, assunto, corpo_html):
     try:
-        # 1. Montagem do Objeto de E-mail
+        # 1. Criamos o objeto de e-mail
         msg = EmailMessage()
-        msg.set_content(corpo)  # Define o texto do e-mail
-        msg['To'] = destinatario  # E-mail de destino (ex: seu e-mail do FAB)
-        msg['From'] = 'me'  # Indica que o remetente é o dono do token.json
-        msg['Subject'] = assunto  # Assunto que aparecerá na caixa de entrada
 
-        # 2. O "Pulo do Gato": Codificação Base64
-        # A API do Gmail não aceita o objeto 'msg' diretamente.
-        # Precisamos transformar o e-mail em bytes (.as_bytes())
-        # e depois em uma string Base64 segura para URL.
+        # 2. Texto de segurança (caso o leitor de e-mail seja muito antigo)
+        msg.set_content("Para visualizar este relatório, use um leitor de e-mail compatível com HTML.")
+
+        # 3. O PULO DO GATO: Adicionamos o HTML como uma alternativa rica
+        msg.add_alternative(corpo_html, subtype='html')
+
+        msg['To'] = destinatario
+        msg['From'] = 'me'
+        msg['Subject'] = assunto
+
+        # 4. Codificação para a API do Google
         raw_msg = base64.urlsafe_b64encode(msg.as_bytes()).decode()
 
-        # 3. Disparo via API
-        # O método .send() envia o pacote codificado para os servidores do Google
+        # 5. Disparo
         gmail_serv.users().messages().send(userId='me', body={'raw': raw_msg}).execute()
 
-        print(f"📧 E-mail de status enviado para {destinatario}")
+        print(f"📧 Relatório enviado com sucesso via Robô Padronizar.")
 
     except Exception as e:
-        print(f"⚠️ Falha ao enviar e-mail: {e}")
+        print(f"⚠️ Falha técnica no envio do e-mail: {e}")
 
 def obter_manual_local_gemini():
     try:
