@@ -5,10 +5,8 @@
   </component>
   <component name="ChangeListManager">
     <list default="true" id="d8b9d63a-0e21-4625-9db4-c4bd4f08249a" name="Changes" comment="&quot;feat: release final do sistema vigilante v1.0 (Sniper 3.0)&quot;">
-      <change afterPath="$PROJECT_DIR$/executar_vigilante.bat" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/workspace.xml" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/auditor_inteligente.py" beforeDir="false" afterPath="$PROJECT_DIR$/auditor_inteligente.py" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/orquestrador.py" beforeDir="false" afterPath="$PROJECT_DIR$/orquestrador.py" afterDir="false" />
     </list>
     <option name="SHOW_DIALOG" value="false" />
     <option name="HIGHLIGHT_CONFLICTS" value="true" />
@@ -38,7 +36,7 @@
     </excluded-from-favorite>
     <option name="RECENT_BRANCH_BY_REPOSITORY">
       <map>
-        <entry key="$PROJECT_DIR$" value="master" />
+        <entry key="$PROJECT_DIR$" value="feature/radar-executivo" />
       </map>
     </option>
     <option name="RECENT_GIT_ROOT_PATH" value="$PROJECT_DIR$" />
@@ -86,7 +84,7 @@
     "RunOnceActivity.typescript.service.memoryLimit.init": "true",
     "ai.playground.ignore.import.keys.banner.in.settings": "true",
     "com.intellij.ml.llm.matterhorn.ej.ui.settings.DefaultModelSelectionForGA.v1": "true",
-    "git-widget-placeholder": "notificação__gmail",
+    "git-widget-placeholder": "refactor/ajuste-prompt-analise",
     "junie.onboarding.icon.badge.shown": "true",
     "last_opened_file_path": "C:/Users/dilop/PycharmProjects/PythonProject1",
     "node.js.detected.package.eslint": "true",
@@ -237,6 +235,17 @@
     <MESSAGE value="&quot;feat: release final do sistema vigilante v1.0 (Sniper 3.0)&quot;" />
     <MESSAGE value="&quot;feat: AUTOMATIZAÇÃO DO SCANNER&quot;" />
     <option name="LAST_COMMIT_MESSAGE" value="&quot;feat: AUTOMATIZAÇÃO DO SCANNER&quot;" />
+  </component>
+  <component name="XDebuggerManager">
+    <breakpoint-manager>
+      <breakpoints>
+        <line-breakpoint enabled="true" suspend="THREAD" type="python-line">
+          <url>file://$PROJECT_DIR$/orquestrador.py</url>
+          <line>33</line>
+          <option name="timeStamp" value="1" />
+        </line-breakpoint>
+      </breakpoints>
+    </breakpoint-manager>
   </component>
   <component name="com.intellij.coverage.CoverageDataManagerImpl">
     <SUITE FILE_PATH="coverage/Projeto_Padronizar$buscador_pncp.coverage" NAME="buscador_pncp Coverage Results" MODIFIED="1769829671427" SOURCE_PROVIDER="com.intellij.coverage.DefaultCoverageFileProvider" RUNNER="coverage.py" COVERAGE_BY_TEST_ENABLED="false" COVERAGE_TRACING_ENABLED="false" WORKING_DIRECTORY="$PROJECT_DIR$" />
