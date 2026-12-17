@@ -1,4 +1,4 @@
-import os, io, re, time, warnings, unicodedata, zipfile, tempfile, html
+import os, io, re, json, time, warnings, unicodedata, tempfile
 from dotenv import load_dotenv
 
 import base64
@@ -13,6 +13,8 @@ from google.auth.transport.requests import Request
 from googleapiclient.discovery import build
 from googleapiclient.http import MediaIoBaseDownload
 
+import analise_padronizacao as ap
+
 
 
 # --- CONFIGURAÇÕES DE AMBIENTE ---
@@ -25,54 +27,69 @@ NOME_MODELO = "gemini-2.5-flash"
 # --- CONFIGURAÇÃO DO MANUAL LOCAL ---
 NOME_MANUAL_LOCAL = "Manual_de_Padronizacao_DIRAD.pdf"
 
-# --- SYSTEM PROMPT (ENGINE DE ANÁLISE V4.0) ---
+# --- SYSTEM PROMPT (ENGINE DE ANÁLISE V5.0 - com evidências conferíveis) ---
+# A IA devolve JSON; o texto final da Nota é montado em analise_padronizacao.montar_texto_nota,
+# depois que o código confere se cada trecho citado existe de fato no Manual e nos documentos.
 SYSTEM_PROMPT = """
-Aja como um Especialista em Administração Pública e Governança do Comando da Aeronáutica (COMAER). Sua tarefa é redigir um Relatório de Aderência à Padronização (Monitoramento de Governança) de um processo licitatório, utilizando como fonte primária de fundamentação o capítulo correspondente do Manual PADRONIZAR (Capítulo 6) e, subsidiariamente, os ditames da Lei nº 14.133/2021.
+Aja como um Especialista em Administração Pública e Governança do Comando da Aeronáutica (COMAER). Sua tarefa é verificar a aderência de um processo licitatório ao capítulo do Manual PADRONIZAR fornecido e, subsidiariamente, à Lei nº 14.133/2021.
 
-Restrição Terminológica e de Competência (Mandatória): No texto do relatório, é estritamente proibido utilizar os termos "auditor", "auditoria", "fiscalização" ou "parecer jurídico". Utilize termos como "análise administrativa", "verificação de conformidade", "alinhamento à padronização" ou "relatório de aderência". Deixe claro que a análise é de cunho administrativo-operacional de monitoramento, não substituindo a análise jurídica da AGU/CJU.
+Restrição Terminológica (Mandatória): é proibido usar os termos "auditor", "auditoria", "fiscalização" ou "parecer jurídico". Use "análise administrativa", "verificação de conformidade", "alinhamento à padronização". A análise é administrativo-operacional e não substitui a análise jurídica da AGU/CJU.
 
-Isolamento de Objeto e Lógica de Internalização: Identifique o objeto da licitação e utilize apenas o capítulo do Manual que o contempla. Caso o objeto envolva "Manutenção de Áreas Verdes/Jardinagem" (Cap. 6.5.18), destaque a vedação de contratação externa por política de internalização (meios próprios), conforme Ofício da DIRAD.
+FONTES PERMITIDAS (REGRA CENTRAL CONTRA INFORMAÇÕES INVENTADAS):
+- Use EXCLUSIVAMENTE o texto do capítulo do Manual entre <MANUAL> e </MANUAL> e os documentos do processo entre <DOCUMENTOS> e </DOCUMENTOS>. Não use conhecimento próprio sobre o Manual, sobre modelos da AGU ou sobre o processo.
+- Cada página vem marcada como [MANUAL - pág. N] ou [TR - pág. N], [ETP - pág. N] etc. Use esses números de página.
+- Todo item com status CONFORME ou NAO_CONFORME DEVE trazer:
+  * "trecho_manual": cópia LITERAL (de 8 a 40 palavras) do texto do Manual que fundamenta o item;
+  * "trecho_documento": cópia LITERAL (de 8 a 40 palavras) do documento do processo que comprova a situação.
+  Não parafraseie, não resuma e não corrija os trechos: copie exatamente como estão. Os trechos serão conferidos automaticamente e itens com trechos inexistentes serão descartados.
+- Exceção: quando a não conformidade for a AUSÊNCIA de algo exigido pelo Manual em um documento recebido, deixe "trecho_documento" vazio e explique na "analise" o que foi procurado e não encontrado.
+- Se não houver evidência suficiente, use status NAO_VERIFICAVEL. É PREFERÍVEL registrar NAO_VERIFICAVEL a supor ou deduzir.
+- Documentos listados como AUSENTES não foram recebidos: itens que dependem deles são NAO_VERIFICAVEL.
+- Analise apenas tópicos sobre os quais o capítulo do Manual tenha orientação expressa.
 
-Validação de Modelos (AGU/SISADM) e Anexos: Verifique se os documentos da licitação (ETP, TR, Edital e Mapas) seguem a estrutura de colunas, campos e critérios dos modelos padronizados definidos no manual.
+Tópicos possíveis (campo "topico"): "Aderência aos Modelos", "Estratégia", "Critérios de Julgamento", "Qualificação", "IMR", "Especificações", "Sustentabilidade", "Gestão".
+- "Aderência aos Modelos": se os documentos (ETP, TR, Edital, mapas, matriz de riscos) seguem a estrutura dos modelos padronizados do capítulo. Se o Manual indicar modelo específico e a OM usar formato próprio ou desatualizado, registre NAO_CONFORME e recomende a substituição.
+- "IMR": compare o Instrumento de Medição de Resultado com os indicadores previstos no capítulo.
+- Internalização: se o objeto envolver áreas verdes/jardinagem, registre em "alinhamento_normativo" a vedação por política de internalização (somente se o texto do Manual fornecido trouxer essa orientação) e recomende avaliar meios próprios.
 
-Gatilho de Recomendação Documental: Se o manual citar um link ou modelo específico e a OM tiver utilizado um formato próprio ou desatualizado, você deve apontar essa divergência e registrar a necessidade de substituição nas recomendações.
-
-Análise do IMR e Acordo de Nível de Serviço: Compare obrigatoriamente o Instrumento de Medição de Resultado (IMR) da licitação com as métricas e indicadores padronizados previstos no capítulo pertinente.
-
-Dados para Processamento (Inputs):
-Referência Técnica: [Texto do capítulo pertinente do Manual PADRONIZAR]
-Dados da Licitação: [OM, Nº UASG, Objeto, Data de Publicação, Data da Fase de Lances]
-Documentos Extraídos: [Texto extraído do ETP, TR e Edital]
-
-ESTRUTURA DO RELATÓRIO (OUTPUT):
-É OBRIGATÓRIO INICIAR A RESPOSTA DIRETAMENTE NO ITEM 1. É TERMINANTEMENTE PROIBIDO ESCREVER TÍTULOS, CABEÇALHOS OU SAUDAÇÕES.
-
-1. IDENTIFICAÇÃO DO PROCESSO
-Organização Militar (OM): [Nome da OM]
-UASG: [Número]
-Objeto: [Descrição do objeto]
-Cronograma: Publicado em [Data] | Fase de lances em [Data]
-Referência Normativa: [Citar o Capítulo/Subitem do Manual PADRONIZAR utilizado e correlação com a Lei 14.133/21]
-
-2. OBSERVAÇÃO DE ALINHAMENTO NORMATIVO (Se houver)
-[Espaço para destacar IMEDIATAMENTE se o objeto é vedado por política de internalização (ex: áreas verdes no Cap. 6.5.18) ou se não condiz com o capítulo do manual utilizado].
-
-3. ANÁLISE DE CONFORMIDADE DOCUMENTAL
-Aderência aos Modelos: Analise se os documentos seguem os modelos padronizados (AGU/SISADM). Verifique se as estruturas de planilhas e matrizes de risco condizem com os critérios do manual.
-
-4. ANÁLISE DE CONFORMIDADE ADMINISTRATIVA
-Redija uma análise sucinta de até 4 linhas por tópico (Estratégia, Critérios de Julgamento, Qualificação, IMR, Especificações, Sustentabilidade e Gestão), desde que existam orientações no manual.
-
-5. RECOMENDAÇÕES PARA ADEQUAÇÃO (PLANO DE MELHORIA)
-Liste as ações corretivas para alinhar o processo ao Programa PADRONIZAR. Nota de Internalização: Se o objeto for Áreas Verdes, recomende expressamente a avaliação de meios próprios. Caso a OM mantenha a contratação, registre a necessidade de justificativa excepcional no ETP para suprir a baixa aderência.
-
-6. CLASSIFICAÇÃO GERAL DE ADERÊNCIA
-Atribua uma das três notas abaixo:
-🟢 ALTA ADERÊNCIA: Processo segue integralmente os modelos.
-🟡 MÉDIA ADERÊNCIA: Processo possui divergências pontuais.
-🔴 BAIXA ADERÊNCIA: Processo utiliza modelos próprios/obsoletos ou descumpre diretriz de internalização.
+FORMATO DE SAÍDA: responda SOMENTE com um objeto JSON válido, sem texto antes ou depois, neste formato:
+{
+  "identificacao": {"om": "", "uasg": "", "objeto": "", "data_publicacao": "", "data_lances": ""},
+  "alinhamento_normativo": "texto curto ou vazio",
+  "itens": [
+    {
+      "topico": "IMR",
+      "status": "CONFORME | NAO_CONFORME | NAO_VERIFICAVEL",
+      "item_manual": "número do item do Manual, ex: 6.5.13 (vazio se não houver)",
+      "trecho_manual": "cópia literal",
+      "pagina_manual": 0,
+      "documento": "TR | ETP | EDITAL | IMR | rótulo exato informado",
+      "trecho_documento": "cópia literal ou vazio",
+      "pagina_documento": 0,
+      "analise": "até 4 linhas"
+    }
+  ],
+  "recomendacoes": ["ação corretiva vinculada a um item NAO_CONFORME"],
+  "classificacao": "ALTA | MEDIA | BAIXA"
+}
+Campos de identificação não encontrados nos documentos devem ficar vazios (não invente datas, números ou nomes).
+Classificação: ALTA = segue integralmente os modelos; MEDIA = divergências pontuais; BAIXA = modelos próprios/obsoletos ou descumpre diretriz de internalização.
 """
 
+PROMPT_TRIAGEM = """
+Você faz a triagem de um processo licitatório: decide qual capítulo do Manual PADRONIZAR se aplica ao objeto.
+Capítulos disponíveis:
+{capitulos}
+
+Responda SOMENTE com JSON: {{"capitulo": "<código do capítulo ou nenhum>", "justificativa": "<uma frase>"}}
+Se o capítulo trata do objeto, enquadre nele MESMO QUE o capítulo vede ou restrinja essa contratação (a vedação será apontada na análise).\nUse "nenhum" quando o objeto não for claramente o escopo de um dos capítulos (ex.: limpeza de coifas, impressão,
+energia elétrica, aquisição de materiais). Não force o enquadramento.
+
+Objeto informado no PNCP: {objeto}
+
+Trecho inicial dos documentos do processo:
+{trecho}
+"""
 
 
 def autenticar_servicos():
@@ -116,21 +133,23 @@ def enviar_notificacao_email(gmail_serv, destinatario, assunto, corpo_html):
     except Exception as e:
         print(f"⚠️ Falha técnica no envio do e-mail: {e}")
 
-def obter_manual_local_gemini():
+def carregar_manual():
+    """Lê o Manual localmente e separa por capítulo (ver analise_padronizacao.CAPITULOS_MANUAL).
+    Não envia nada ao Gemini: só o capítulo aplicável é enviado, na hora da análise."""
     try:
-        caminho = os.path.join(os.path.dirname(__file__), NOME_MANUAL_LOCAL)
+        caminho = os.path.join(os.path.dirname(os.path.abspath(__file__)), NOME_MANUAL_LOCAL)
         if not os.path.exists(caminho):
             print(f"❌ Arquivo {NOME_MANUAL_LOCAL} não encontrado.")
             return None
         print(f"📖 Carregando Manual: {NOME_MANUAL_LOCAL}...")
-        g_file = genai.upload_file(path=caminho)
-        while g_file.state.name == "PROCESSING":
-            time.sleep(1.5)
-            g_file = genai.get_file(g_file.name)
-        return g_file
+        return ap.carregar_manual(caminho)
     except Exception as e:
-        print(f"⚠️ Erro no upload do manual: {e}")
+        print(f"⚠️ Erro ao ler o manual: {type(e).__name__}: {e}")
         return None
+
+
+# Nome antigo, mantido para compatibilidade com chamadas existentes
+obter_manual_local_gemini = carregar_manual
 
 
 def remover_acentos(txt):
@@ -160,33 +179,21 @@ def classificar_documento(nome_arq, dados_bytes):
     if _RE_LIXO.search(n):
         return False, None
 
+    # IMR antes de TR: anexos como "Anexo III do TR - IMR" são IMR, não TR
+    if re.search(r'\bimr\b|\bmedicao de resultado', n): return True, "IMR"
     if re.search(r'\btermo de referencia\b|\btr\b', n): return True, "TR"
     if re.search(r'\bestudo tecnico|\betp\b', n): return True, "ETP"
-    if re.search(r'\bimr\b|\bmedicao de resultado', n): return True, "IMR"
-    # "PE 90008/2026", "PE90008", "PR 10/2026" = número do pregão no nome do edital
-    if re.search(r'\bedital\b|\bpregao\b|\b(pe|pr) ?\d', n): return True, "EDITAL"
+    # "PE 90008/2026", "PE90008", "PR 10/2026", "PR TCO 90009" = número do pregão no nome do edital
+    if re.search(r'\bedital\b|\bpregao\b|\b(pe|pr)( [a-z]{2,6})? ?\d', n): return True, "EDITAL"
     return False, None
 
 
-def _preparar_para_gemini(nome_arq, dados):
-    """Decide como enviar o arquivo ao Gemini. Retorna (bytes, extensao, mime_type) ou None se o
-    formato não for suportado. PDF vai como está; DOCX tem o texto extraído e vai como .txt."""
-    if dados.startswith(b"%PDF"):
-        return dados, ".pdf", "application/pdf"
-    if dados.startswith(b"PK\x03\x04"):
-        try:
-            with zipfile.ZipFile(io.BytesIO(dados)) as z:
-                if "word/document.xml" in z.namelist():
-                    xml = z.read("word/document.xml").decode("utf-8", errors="ignore")
-                    xml = re.sub(r'</w:p>', '\n', xml)
-                    texto = html.unescape(re.sub(r'<[^>]+>', '', xml))
-                    return texto.encode("utf-8"), ".txt", "text/plain"
-        except zipfile.BadZipFile:
-            pass
-    return None
-
-
 MAX_TENTATIVAS_RATE_LIMIT = 3
+CONFIG_GERACAO = {"temperature": 0, "response_mime_type": "application/json"}
+
+
+class ErroVolume(Exception):
+    """Gemini recusou a requisição por volume de dados (HTTP 400)."""
 
 
 def _apagar_arquivos_gemini(arquivos):
@@ -197,87 +204,148 @@ def _apagar_arquivos_gemini(arquivos):
             pass
 
 
-def processar_lote_completo(manual_ref, nome_pasta, lista_arquivos, ausentes, tentativa=1):
-    if not lista_arquivos:
-        print(f"   ❌ Nenhum documento restante para analisar em '{nome_pasta}'.")
-        return None
+def _chamar_gemini(conteudo, system_instruction, nome_pasta):
+    """Chama o Gemini tratando cota (429). Devolve o texto, None em falha definitiva, ou levanta
+    ErroVolume no HTTP 400 para o chamador reduzir o lote."""
+    model = genai.GenerativeModel(model_name=NOME_MODELO, system_instruction=system_instruction,
+                                  generation_config=CONFIG_GERACAO)
+    for tentativa in range(1, MAX_TENTATIVAS_RATE_LIMIT + 2):
+        try:
+            return model.generate_content(conteudo).text
+        except Exception as e:
+            erro_str = str(e)
+            if "429" in erro_str:
+                # Cota DIÁRIA esgotada: tentar de novo não adianta
+                if "PerDay" in erro_str:
+                    print(f"   🛑 Cota DIÁRIA do Gemini (free tier) esgotada. Não é possível gerar a Nota Técnica de "
+                          f"'{nome_pasta}' hoje. Ative o faturamento no Google AI Studio ou aguarde o reset da cota.")
+                    return None
+                # Cota POR MINUTO: a própria API informa quanto tempo esperar (retry_delay)
+                if tentativa <= MAX_TENTATIVAS_RATE_LIMIT:
+                    m = re.search(r'retry_delay\s*\{\s*seconds:\s*(\d+)', erro_str)
+                    espera = int(m.group(1)) + 3 if m else 20
+                    print(f"   ⏳ Limite de requisições por minuto atingido. Aguardando {espera}s "
+                          f"(tentativa {tentativa}/{MAX_TENTATIVAS_RATE_LIMIT})...")
+                    time.sleep(espera)
+                    continue
+                print(f"   ❌ Falha no Gemini para '{nome_pasta}' após {MAX_TENTATIVAS_RATE_LIMIT} tentativas: {e}")
+                return None
+            if "400" in erro_str:
+                raise ErroVolume(erro_str)
+            print(f"   ❌ Falha no Gemini para '{nome_pasta}': {e}")
+            return None
+    return None
 
-    model = genai.GenerativeModel(model_name=NOME_MODELO, system_instruction=SYSTEM_PROMPT)
-    arquivos_gemini = [manual_ref]
-    temp_remote_files = []
 
+def _triagem_capitulo(objeto, docs, nome_pasta):
+    """Pergunta à IA qual capítulo do Manual se aplica (ou "nenhum").
+    Devolve (codigo_capitulo | "nenhum" | None em falha, justificativa)."""
+    preferidos = [d for d in docs if d["tipo"] in ("TR", "ETP")] or docs
+    trecho = "\n".join(d["texto_marcado"][:3000] for d in preferidos[:2])
+    prompt = PROMPT_TRIAGEM.format(capitulos=ap.descricao_capitulos(), objeto=objeto or nome_pasta,
+                                   trecho=trecho or "(sem texto extraível)")
     try:
-        for nome_arq, dados_arq in lista_arquivos:
-            preparado = _preparar_para_gemini(nome_arq, dados_arq)
-            if preparado is None:
-                print(f"   ⚠️ Formato não suportado pelo Gemini, ignorando: {nome_arq}")
-                continue
-            conteudo, extensao, mime = preparado
-            # Arquivo temporário na pasta de temporários do sistema, sempre apagado (mesmo se o upload falhar)
-            fd, path = tempfile.mkstemp(suffix=extensao)
+        resposta = _chamar_gemini(prompt, None, nome_pasta)
+    except ErroVolume:
+        resposta = None
+    if resposta is None:
+        return None, ""
+    try:
+        dados = ap.extrair_json(resposta)
+    except (ValueError, json.JSONDecodeError) as e:
+        print(f"   ⚠️ Triagem com resposta inválida: {e}")
+        return None, ""
+    cod = str(dados.get("capitulo", "")).strip().lower()
+    if cod not in ap.CAPITULOS_MANUAL and cod != "nenhum":
+        print(f"   ⚠️ Triagem devolveu capítulo desconhecido: {cod!r}")
+        return None, ""
+    return cod, dados.get("justificativa", "")
+
+
+def _montar_conteudo(nome_pasta, capitulo_cod, capitulo, docs, ausentes, arquivos_remotos):
+    """Monta a lista de partes enviada ao Gemini. Documentos digitalizados (sem texto) vão como
+    arquivo; os demais vão como texto com páginas marcadas."""
+    lista_docs = "\n".join(
+        f"- {d['rotulo']} ({d['tipo']}): {d['nome']}" + (" [digitalizado, enviado como arquivo]" if d['sem_texto'] else "")
+        for d in docs)
+    partes = [
+        f"Processo: {nome_pasta}\n"
+        f"Capítulo aplicável: {capitulo_cod} - {capitulo['titulo']}\n"
+        f"Documentos recebidos (use estes rótulos no campo 'documento'):\n{lista_docs}\n"
+        f"Documentos AUSENTES: {', '.join(ausentes) if ausentes else 'nenhum'}\n\n"
+        f"<MANUAL>\n{capitulo['texto']}\n</MANUAL>\n\n<DOCUMENTOS>"
+    ]
+    for d in docs:
+        if d["sem_texto"]:
+            fd, caminho = tempfile.mkstemp(suffix=".pdf")
             try:
                 with os.fdopen(fd, "wb") as f:
-                    f.write(conteudo)
-                g_file = genai.upload_file(path=path, mime_type=mime, display_name=nome_arq[:100])
+                    f.write(d["dados"])
+                g_file = genai.upload_file(path=caminho, mime_type="application/pdf", display_name=d["nome"][:100])
             finally:
                 try:
-                    os.remove(path)
+                    os.remove(caminho)
                 except OSError:
                     pass
-            temp_remote_files.append(g_file)
+            arquivos_remotos.append(g_file)
             while g_file.state.name == "PROCESSING":
                 time.sleep(1.5)
                 g_file = genai.get_file(g_file.name)
-            arquivos_gemini.append(g_file)
+            partes.append(f"\n[{d['rotulo']}] documento digitalizado (arquivo anexo a seguir):")
+            partes.append(g_file)
+        else:
+            partes.append("\n" + d["texto_marcado"])
+    partes.append("\n</DOCUMENTOS>")
+    return partes
 
-        if len(arquivos_gemini) == 1:
-            print(f"   ❌ Nenhum documento em formato suportado em '{nome_pasta}'.")
-            return None
 
-        # Prompt de execução enviando o contexto da pasta para a IA
-        prompt_exec = f"Analise o processo: {nome_pasta}. Documentos ausentes identificados: {', '.join(ausentes)}."
-        response = model.generate_content([prompt_exec] + arquivos_gemini)
-        return response.text
-    except Exception as e:
-        # Remove já os arquivos deste lote do Gemini antes de uma eventual nova tentativa
-        _apagar_arquivos_gemini(temp_remote_files)
-        temp_remote_files = []
-        erro_str = str(e)
-
-        # --- ERRO 429: limite de cota do Gemini (free tier) ---
-        if "429" in erro_str:
-            # Cota DIÁRIA esgotada: tentar de novo não adianta, precisa esperar o reset ou ativar faturamento
-            if "PerDay" in erro_str:
-                print(f"   🛑 Cota DIÁRIA do Gemini (free tier) esgotada. Não é possível gerar a Nota Técnica de "
-                      f"'{nome_pasta}' hoje. Ative o faturamento no Google AI Studio ou aguarde o reset da cota.")
-                return None
-
-            # Cota POR MINUTO: a própria API informa quanto tempo esperar (retry_delay)
-            if tentativa <= MAX_TENTATIVAS_RATE_LIMIT:
-                m = re.search(r'retry_delay\s*\{\s*seconds:\s*(\d+)', erro_str)
-                espera = int(m.group(1)) + 3 if m else 20
-                print(f"   ⏳ Limite de requisições por minuto atingido. Aguardando {espera}s "
-                      f"(tentativa {tentativa}/{MAX_TENTATIVAS_RATE_LIMIT})...")
-                time.sleep(espera)
-                return processar_lote_completo(manual_ref, nome_pasta, lista_arquivos, ausentes, tentativa + 1)
-
-            print(f"   ❌ Falha ao gerar Nota Técnica para '{nome_pasta}' após "
-                  f"{MAX_TENTATIVAS_RATE_LIMIT} tentativas: {e}")
-            return None
-
-        # --- ERRO 400: volume de dados grande demais, reduz o lote e tenta de novo ---
-        if "400" in erro_str:
-            print(f"   ⚠️ Erro 400 (limite de volume). Reduzindo lote e tentando novamente...")
-            aviso = "Dados reduzidos por limite de volume"
-            novos_ausentes = ausentes if aviso in ausentes else ausentes + [aviso]
-            # A lista encolhe a cada tentativa; com a lista vazia a função para (ver início)
-            return processar_lote_completo(manual_ref, nome_pasta, lista_arquivos[:-1], novos_ausentes)
-
-        print(f"   ❌ Falha ao gerar Nota Técnica para '{nome_pasta}': {e}")
+def processar_lote_completo(manual, nome_pasta, lista_arquivos, ausentes, objeto=None):
+    """lista_arquivos: [(nome, bytes, tipo)]. Devolve o texto final da Nota Técnica ou None."""
+    docs = ap.preparar_documentos(lista_arquivos)
+    if not docs:
+        print(f"   ❌ Nenhum documento em formato suportado em '{nome_pasta}'.")
         return None
-    finally:
-        # Sucesso ou retorno antecipado: apaga do Gemini os documentos enviados neste lote
-        _apagar_arquivos_gemini(temp_remote_files)
+
+    # 1) Triagem: qual capítulo se aplica (ou nenhum)
+    capitulo_cod, justificativa = _triagem_capitulo(objeto, docs, nome_pasta)
+    if capitulo_cod is None:
+        print(f"   ❌ Não foi possível definir o capítulo aplicável para '{nome_pasta}'.")
+        return None
+    if capitulo_cod == "nenhum":
+        print(f"   ⚪ Objeto não contemplado pelo Manual: {justificativa}")
+        return ap.montar_texto_nao_aplicavel(objeto or nome_pasta, justificativa)
+    capitulo = manual["capitulos"][capitulo_cod]
+    print(f"   📘 Capítulo aplicável: {capitulo_cod} - {capitulo['titulo']}")
+
+    # 2) Análise com evidências (reduz o lote se o volume estourar)
+    docs_envio, cortados, resposta = list(docs), False, None
+    while docs_envio:
+        arquivos_remotos = []
+        try:
+            conteudo = _montar_conteudo(nome_pasta, capitulo_cod, capitulo, docs_envio, ausentes, arquivos_remotos)
+            resposta = _chamar_gemini(conteudo, SYSTEM_PROMPT, nome_pasta)
+            break
+        except ErroVolume:
+            print(f"   ⚠️ Erro 400 (limite de volume). Retirando '{docs_envio[-1]['nome']}' e tentando novamente...")
+            docs_envio, cortados = docs_envio[:-1], True
+        finally:
+            _apagar_arquivos_gemini(arquivos_remotos)
+    if resposta is None:
+        if not docs_envio:
+            print(f"   ❌ Nenhum documento restante para analisar em '{nome_pasta}'.")
+        return None
+
+    try:
+        resultado = ap.extrair_json(resposta)
+    except (ValueError, json.JSONDecodeError) as e:
+        print(f"   ❌ Resposta da IA não é um JSON válido para '{nome_pasta}': {e}")
+        return None
+
+    # 3) Conferência automática das evidências
+    stats = ap.conferir_evidencias(resultado, docs_envio, capitulo)
+    print(f"   🔍 Conferência: {stats['confirmados']}/{stats['total']} achados confirmados, "
+          f"{stats['descartados']} descartados por falta de evidência, {stats['corrigidos']} referências corrigidas.")
+    return ap.montar_texto_nota(resultado, capitulo_cod, capitulo, ausentes, stats, documentos_cortados=cortados)
 
 
 def criar_parecer_google_docs(drive_serv, docs_serv, folder_id, titulo_doc, conteudo_ia):
@@ -347,7 +415,9 @@ def criar_parecer_google_docs(drive_serv, docs_serv, folder_id, titulo_doc, cont
     docs_serv.documents().batchUpdate(documentId=doc_id, body={'requests': reqs_style}).execute()
 
 
-def auditar_pastas_especificas(drive_serv, docs_serv, manual_ref, lista_ids):
+def auditar_pastas_especificas(drive_serv, docs_serv, manual_ref, lista_ids, objetos=None):
+    """'objetos' (opcional): {id_pasta: objeto da licitação no PNCP}, usado na triagem do capítulo."""
+    objetos = objetos or {}
     pastas_vistas = set()
     for fid in lista_ids:
         if fid in pastas_vistas: continue
@@ -355,15 +425,17 @@ def auditar_pastas_especificas(drive_serv, docs_serv, manual_ref, lista_ids):
         pasta = drive_serv.files().get(fileId=fid, fields='name').execute()
         print(f"\n--- 🧠 ANALISANDO: {pasta['name']} ---")
         arquivos = drive_serv.files().list(q=f"'{fid}' in parents and trashed = false",
-                                           fields='files(id, name)').execute().get('files', [])
+                                           fields='files(id, name, mimeType)').execute().get('files', [])
 
         lote_ouro = []
         checklist = {"TR": False, "ETP": False, "EDITAL": False}
         for arq in arquivos:
+            if arq.get('mimeType', '').startswith('application/vnd.google-apps'):
+                continue  # documentos nativos do Google (ex: Nota Técnica anterior) não são anexos do processo
             data = drive_serv.files().get_media(fileId=arq['id']).execute()
             valido, tipo = classificar_documento(arq['name'], data)
             if valido:
-                lote_ouro.append((arq['name'], data))
+                lote_ouro.append((arq['name'], data, tipo))
                 if tipo in checklist: checklist[tipo] = True
                 print(f"{arq['name'][:48]:<50} | ✅ VALIDO ({tipo})")
             else:
@@ -371,8 +443,8 @@ def auditar_pastas_especificas(drive_serv, docs_serv, manual_ref, lista_ids):
 
         ausentes = [k for k, v in checklist.items() if not v]
         if lote_ouro:
-            print(f"🧠 Gerando Nota Técnica...");
-            res = processar_lote_completo(manual_ref, pasta['name'], lote_ouro, ausentes)
+            print(f"🧠 Gerando Nota Técnica...")
+            res = processar_lote_completo(manual_ref, pasta['name'], lote_ouro, ausentes, objeto=objetos.get(fid))
             if res:
                 criar_parecer_google_docs(drive_serv, docs_serv, fid, f"Nota_Tecnica_{pasta['name']}", res)
                 print("✨ Sucesso.")

@@ -27,12 +27,13 @@ def executar_missao_completa():
             print(f"📂 {len(novas_licitacoes)} novos processos capturados. Iniciando análise...")
 
             # 3. Preparação do "Cérebro"
-            manual_ref = auditor_inteligente.obter_manual_local_gemini()
+            manual_ref = auditor_inteligente.carregar_manual()
 
             if manual_ref:
-                # 4. Auditoria Técnica
+                # 4. Auditoria Técnica (o objeto do PNCP ajuda a triagem do capítulo do Manual)
                 ids_para_auditar = [lic['id'] for lic in novas_licitacoes]
-                auditor_inteligente.auditar_pastas_especificas(dr_s, dc_s, manual_ref, ids_para_auditar)
+                objetos = {lic['id']: lic['objeto'] for lic in novas_licitacoes}
+                auditor_inteligente.auditar_pastas_especificas(dr_s, dc_s, manual_ref, ids_para_auditar, objetos)
             else:
                 print("⚠️ Falha ao carregar o Manual. Prosseguindo apenas com o relatório de captura.")
 
