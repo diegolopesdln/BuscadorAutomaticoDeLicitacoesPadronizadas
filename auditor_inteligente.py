@@ -486,9 +486,12 @@ def processar_lote_completo(manual, nome_pasta, lista_arquivos, ausentes, objeto
               f"{stats['descartados']} continuam descartados.")
 
     # 4b) Regras fixas que não dependem da IA (ex.: vedação de áreas verdes, item 6.5.18)
-    for item in ap.aplicar_regras_fixas(resultado, docs_envio, capitulo_cod, capitulo):
-        print(f"   📏 Regra fixa {item['item_manual']}: item \"{item['status']}\" incluído "
-              f"({item['documento']}, pág. {item['pagina_documento']}).")
+    regras = ap.aplicar_regras_fixas(resultado, docs_envio, capitulo_cod, capitulo)
+    stats["regras_fixas"] = len(regras)
+    for item in regras:
+        onde = (f"{item['documento']}, pág. {item.get('pagina_documento')}" if item.get("documento")
+                else "ausência no ETP/TR")
+        print(f"   📏 Regra fixa {item['item_manual']}: item \"{item['status']}\" incluído ({onde}).")
 
     # 5) Segunda checagem independente dos itens "conformes", com a página inteira como contexto
     mudaram = _segunda_checagem(resultado, nome_pasta, docs_envio, capitulo)

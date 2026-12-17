@@ -323,6 +323,185 @@ def verificar_criterio_julgamento(docs, capitulo_cod, capitulo):
     return None
 
 
+# ---- Modelo misto / internalização (6.5.15, 6.5.36 a 6.5.39) ----
+TRECHO_MODELO_MISTO = ("O modelo de execução dos serviços de limpeza e conservação será, como regra, o modelo misto "
+                       "(internalização parcial)")
+TRECHO_DOIS_DIAS = ("a frequência de atuação da contratada nas rotinas invariáveis de execução mista será limitada, "
+                    "como diretriz geral, a até 2 (dois) dias por semana")
+_RE_MISTO = re.compile(r'(?i)\b(modelo|execu[çc][ãa]o|rotinas?|presta[çc][ãa]o)\s+mist[ao]s?\b|internaliza[çc][ãa]o|'
+                       r'\bINTERNALIZAR\b|executad[ao]s?\s+pelo\s+efetivo')
+_RE_DOIS_DIAS = re.compile(r'(?i)contratada\s*\(\s*2\s*d\s*\)|2\s*\(dois\)\s*dias\s*(úteis\s*)?(por|na)\s*semana|'
+                           r'dois\s+dias\s*(úteis\s*)?(por|na)\s*semana|efetivo\s*\(\s*3\s*d\s*\)')
+
+
+def _trecho_em_volta(texto, ini, fim, antes=10, depois=18):
+    return " ".join(texto[:ini].split()[-antes:] + [texto[ini:fim]] + texto[fim:].split()[:depois])
+
+
+def _procurar(docs, regex, tipos=("ETP", "TR")):
+    """Primeira ocorrência do regex nos documentos (ETP antes do TR): (doc, página, trecho) ou None."""
+    for d in sorted(docs, key=lambda d: tipos.index(d["tipo"]) if d["tipo"] in tipos else 99):
+        if d["tipo"] not in tipos:
+            continue
+        for n, bruto in sorted(d.get("paginas_brutas", {}).items()):
+            texto = re.sub(r'\s+', ' ', bruto)
+            m = regex.search(texto)
+            if m:
+                return d, n, _trecho_em_volta(texto, m.start(), m.end())
+    return None
+
+
+def verificar_modelo_misto(docs, capitulo_cod, capitulo):
+    """Regra 6.5.36/6.5.37: limpeza adota o modelo misto, com a contratada limitada a até 2 dias por
+    semana nas rotinas invariáveis mistas. Procura no ETP e no TR."""
+    if capitulo_cod != "6.5":
+        return None
+    pag_misto = localizar_pagina(TRECHO_MODELO_MISTO, capitulo["por_pagina"])
+    pag_dias = localizar_pagina(TRECHO_DOIS_DIAS, capitulo["por_pagina"])
+    if pag_misto is None or pag_dias is None:
+        return None
+    if not any(d["tipo"] in ("ETP", "TR") for d in docs):
+        return None
+    base = {"topico": "Estratégia", "observacao_conferencia": "Verificação automática das regras 6.5.36 e 6.5.37 "
+                                                              "(independente da IA).", "regra_fixa": True}
+    dias = _procurar(docs, _RE_DOIS_DIAS)
+    misto = _procurar(docs, _RE_MISTO)
+    if dias:
+        d, n, trecho = dias
+        return {**base, "status": "CONFORME", "item_manual": "6.5.37",
+                "trecho_manual": TRECHO_DOIS_DIAS, "pagina_manual": pag_dias,
+                "documento": d["rotulo"], "trecho_documento": trecho, "pagina_documento": n,
+                "analise": "O documento distribui as rotinas entre a contratada e o efetivo, limitando a atuação "
+                           "da contratada a 2 dias por semana, conforme o modelo misto do Manual."}
+    if misto:
+        d, n, trecho = misto
+        return {**base, "status": "REVISAR", "item_manual": "6.5.37",
+                "trecho_manual": TRECHO_DOIS_DIAS, "pagina_manual": pag_dias,
+                "documento": d["rotulo"], "trecho_documento": trecho, "pagina_documento": n,
+                "analise": "O documento menciona o modelo misto/internalização, mas não foi localizada a limitação "
+                           "da contratada a até 2 dias por semana nas rotinas invariáveis mistas, nem a divisão "
+                           "das rotinas com o efetivo. Verificar o quadro de rotinas e frequências."}
+    return {**base, "status": "NAO_CONFORME", "item_manual": "6.5.36",
+            "trecho_manual": TRECHO_MODELO_MISTO, "pagina_manual": pag_misto,
+            "documento": "", "trecho_documento": "",
+            "analise": "O ETP e o TR não adotam o modelo misto de execução: não há menção à internalização de "
+                       "rotinas pelo efetivo nem à redução da atuação da contratada para até 2 dias por semana "
+                       "(item 6.5.37, a). Exceções ao modelo misto exigem justificativa no ETP e aprovação do "
+                       "Órgão Central do SISADM (item 6.5.39).",
+            "observacao_conferencia": base["observacao_conferencia"] + " Apontamento de ausência: conferir "
+                                      "se há justificativa aprovada para exceção."}
+
+
+# ---- Produtividade (6.5.27 e tabela do 6.5.28) ----
+# categoria: (regex do rótulo no ETP/TR, linha da tabela do Manual, produtividade mínima, faixa IN 05/2017)
+PRODUTIVIDADES_MANUAL = [
+    ("Banheiros", r'banheiros?|sanit[áa]rios?|vesti[áa]rios?', "Banheiros 250 200 - 300 Médio", 250, (200, 300)),
+    ("Áreas internas – piso frio", r'pisos?\s+frios?', "Áreas internas – Piso frio (inclui copas) 1.000 800 – 1.200",
+     1000, (800, 1200)),
+    ("Áreas internas – acarpetadas", r'acarpetad[ao]s?', "Áreas internas – Acarpetadas 1.000 800 – 1.200", 1000, (800, 1200)),
+    ("Áreas internas – circulação / halls", r'hall|sagu[ãa]o|circula[çc][ãa]o',
+     "Áreas internas – Circulação / halls 1.375 1.000 – 1.500", 1375, (1000, 1500)),
+    ("Áreas externas – pisos pavimentados adjacentes", r'pavimentad[ao]s?',
+     "Áreas externas – Pisos pavimentados adjacentes 2.475 1.800 – 2.700", 2475, (1800, 2700)),
+]
+TRECHO_PRODUTIVIDADE_ETP = ("O ETP deverá indicar, para cada categoria de área, a faixa de produtividade mínima e máxima, "
+                            "conforme Anexo VI-B da IN SEGES nº 5/2017")
+_RE_NUMERO = re.compile(r'(R\$\s*)?(\d{1,3}(?:\.\d{3})+(?:,\d+)?|\d+(?:,\d+)?)')
+
+
+def _fmt(valor):
+    """1375.0 -> "1.375"; 8966.1 -> "8.966,1" (formato brasileiro)."""
+    inteiro, _, dec = f"{valor:,.1f}".partition(".")
+    inteiro = inteiro.replace(",", ".")
+    return inteiro if dec == "0" else f"{inteiro},{dec}"
+
+
+def _numero(txt):
+    return float(txt.replace(".", "").replace(",", "."))
+
+
+def _produtividade_na_linha(linha):
+    """Produtividade declarada numa linha de tabela: o primeiro número que não é dinheiro nem metragem com
+    centavos (ex.: "Banheiros 7.280,84 R$ 7,64 R$ 55.625,98 667.511,72 800" -> 800)."""
+    candidatos = []
+    for m in _RE_NUMERO.finditer(linha):
+        if m.group(1) or re.search(r',\d{2}$', m.group(2)):
+            continue
+        valor = _numero(m.group(2))
+        if 50 <= valor <= 20000:
+            candidatos.append((m, valor))
+    return candidatos[0] if candidatos else None
+
+
+def verificar_produtividade(docs, capitulo_cod, capitulo):
+    """Regra 6.5.27/6.5.28: compara a produtividade de cada tipo de área do ETP/TR com a tabela do Manual.
+    Abaixo do mínimo -> NAO_CONFORME; acima da faixa da IN 05/2017 -> REVISAR (exige justificativa técnica,
+    Acórdão TCU 2896/2018); entre o mínimo e o teto -> CONFORME. Sem tabela -> NAO_CONFORME (ausência)."""
+    if capitulo_cod != "6.5":
+        return []
+    if not any(d["tipo"] in ("ETP", "TR") for d in docs):
+        return []
+    rotulos = "|".join(f"(?:{r})" for _, r, *_ in PRODUTIVIDADES_MANUAL)
+    itens = []
+    base = {"topico": "Especificações", "regra_fixa": True,
+            "observacao_conferencia": "Verificação automática das regras 6.5.27 e 6.5.28 (independente da IA)."}
+    for d in sorted(docs, key=lambda d: {"ETP": 0, "TR": 1}.get(d["tipo"], 2)):
+        if d["tipo"] not in ("ETP", "TR"):
+            continue
+        for n, bruto in sorted(d.get("paginas_brutas", {}).items()):
+            texto = re.sub(r'\s+', ' ', bruto)
+            if not re.search(r'(?i)produtividade', texto):
+                continue
+            achados = []
+            for categoria, regex, linha_manual, minimo, (fmin, fmax) in PRODUTIVIDADES_MANUAL:
+                for m in re.finditer(f"(?i)\\b(?:{regex})", texto):
+                    # a linha vai do rótulo até o próximo rótulo de categoria (ou 160 caracteres)
+                    resto = texto[m.end():m.end() + 160]
+                    prox = re.search(f"(?i)\\b(?:{rotulos})", resto)
+                    linha = texto[m.start():m.end() + (prox.start() if prox else len(resto))]
+                    achado = _produtividade_na_linha(linha[len(m.group(0)):])
+                    if achado and len(re.findall(r'\d', linha)) >= 8:  # linha de tabela, não texto corrido
+                        # trecho: palavras do rótulo antes da categoria (sem números) até o valor da produtividade
+                        antes = []
+                        for palavra in reversed(texto[:m.start()].split()[-6:]):
+                            if re.search(r'\d', palavra):
+                                break
+                            antes.insert(0, palavra)
+                        trecho = " ".join(antes + [texto[m.start():m.end() + achado[0].end()].strip()])
+                        achados.append((categoria, linha_manual, minimo, fmin, fmax, trecho, achado[1]))
+                        break
+            if len(achados) >= 2:  # tabela de produtividades encontrada nesta página
+                pag_tab = localizar_pagina(PRODUTIVIDADES_MANUAL[0][2], capitulo["por_pagina"])
+                for categoria, linha_manual, minimo, fmin, fmax, linha, valor in achados:
+                    v, mn, f1, f2 = _fmt(valor), _fmt(minimo), _fmt(fmin), _fmt(fmax)
+                    if valor < minimo:
+                        status, txt = "NAO_CONFORME", (f"{categoria}: o documento adota {v} m² por servente, abaixo da "
+                                                       f"produtividade mínima de {mn} m² fixada pelo Manual.")
+                    elif valor > fmax:
+                        status, txt = "REVISAR", (f"{categoria}: o documento adota {v} m² por servente, acima da faixa "
+                                                  f"da IN 05/2017 ({f1} a {f2}) e do valor de referência do Manual "
+                                                  f"({mn}). Valor fora da faixa exige justificativa técnica no ETP "
+                                                  f"(Acórdão TCU 2896/2018); verificar também se a unidade de medida é a mesma.")
+                    else:
+                        status, txt = "CONFORME", (f"{categoria}: o documento adota {v} m² por servente, dentro do "
+                                                   f"previsto pelo Manual (mínimo {mn}; faixa da IN 05/2017 {f1} a {f2}).")
+                    itens.append({**base, "status": status, "item_manual": "6.5.28",
+                                  "trecho_manual": linha_manual, "pagina_manual": pag_tab,
+                                  "documento": d["rotulo"], "trecho_documento": linha, "pagina_documento": n,
+                                  "analise": txt})
+                return itens
+    pag = localizar_pagina(TRECHO_PRODUTIVIDADE_ETP, capitulo["por_pagina"])
+    if pag is None:
+        return []
+    return [{**base, "status": "NAO_CONFORME", "item_manual": "6.5.27",
+             "trecho_manual": TRECHO_PRODUTIVIDADE_ETP, "pagina_manual": pag,
+             "documento": "", "trecho_documento": "",
+             "analise": "Não foi localizada no ETP nem no TR a tabela com a produtividade adotada por tipo de área, "
+                        "o que impede comparar o dimensionamento com as produtividades mínimas do item 6.5.28.",
+             "observacao_conferencia": base["observacao_conferencia"] + " Apontamento de ausência: conferir se a "
+                                       "tabela consta de planilha anexa."}]
+
+
 def aplicar_regras_fixas(resultado, docs, capitulo_cod, capitulo):
     """Aplica as regras fixas e ajusta a Nota. Devolve a lista de itens incluídos."""
     incluidos = []
@@ -342,6 +521,34 @@ def aplicar_regras_fixas(resultado, docs, capitulo_cod, capitulo):
                 recs.insert(0, "Excluir do escopo da contratação as atividades de manutenção de áreas verdes, "
                                "vedadas pelo item 6.5.18 do Manual PADRONIZAR e pelo Ofício nº 20/AP1-1/14524 da DIRAD, "
                                "e avaliar sua execução por meios próprios.")
+    # Modelo misto e produtividade: a verificação do código substitui o "conforme" da IA nesses assuntos
+    misto = verificar_modelo_misto(docs, capitulo_cod, capitulo)
+    if misto:
+        resultado["itens"] = [i for i in resultado.get("itens", []) if not (
+            i.get("status") == "CONFORME" and re.search(r'(?i)mist[ao]|internaliz',
+                                                        (i.get("analise") or "") + (i.get("trecho_manual") or "")))]
+        resultado["itens"].append(misto)
+        incluidos.append(misto)
+        if misto["status"] == "NAO_CONFORME":
+            resultado["classificacao"] = "BAIXA"
+            recs = resultado.setdefault("recomendacoes", [])
+            recs.append("Adotar o modelo misto de execução (itens 6.5.36 e 6.5.37 do Manual): internalizar as rotinas "
+                        "compatíveis com o efetivo e limitar a atuação da contratada nas rotinas invariáveis mistas a "
+                        "até 2 dias por semana, ou justificar a exceção no ETP com aprovação do Órgão Central do SISADM.")
+    produtividade = verificar_produtividade(docs, capitulo_cod, capitulo)
+    if produtividade:
+        resultado["itens"] = [i for i in resultado.get("itens", []) if not (
+            i.get("status") == "CONFORME" and re.search(r'(?i)produtividade', (i.get("analise") or "")))]
+        resultado["itens"] += produtividade
+        incluidos += produtividade
+        fora = [i for i in produtividade if i["status"] != "CONFORME"]
+        if fora:
+            recs = resultado.setdefault("recomendacoes", [])
+            recs.append("Revisar as produtividades do ETP conforme a tabela do item 6.5.28 do Manual"
+                        + (": " + "; ".join(i["analise"].split(":")[0] for i in fora if i["trecho_documento"])
+                           if any(i["trecho_documento"] for i in fora) else "")
+                        + ", justificando tecnicamente qualquer valor fora da faixa da IN 05/2017.")
+
     criterio = verificar_criterio_julgamento(docs, capitulo_cod, capitulo)
     if criterio:
         # A leitura direta do Edital prevalece sobre o que a IA concluiu para este tópico
@@ -513,7 +720,9 @@ def montar_texto_nota(resultado, capitulo_cod, capitulo, ausentes, stats, docume
                f"Achados analisados: {stats['total']} | confirmados com evidência localizada: "
                f"{stats['confirmados']} | descartados por falta de evidência: {stats['descartados']}"
                + (f" | recuperados após pedido de correção dos trechos: {stats['recuperados']}"
-                  if stats.get("recuperados") else "") + ".",
+                  if stats.get("recuperados") else "")
+               + (f" | itens das regras fixas do código: {stats['regras_fixas']}"
+                  if stats.get("regras_fixas") else "") + ".",
                f"Resultado por item: {contagem['CONFORME']} conforme, {contagem['NAO_CONFORME']} não conforme, "
                f"{contagem['REVISAR']} a revisar, {contagem['NAO_VERIFICAVEL']} não verificável "
                f"({len(TOPICOS)} tópicos cobertos)."]
