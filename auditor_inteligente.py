@@ -1,4 +1,4 @@
-import os, io, re, time, warnings, unicodedata
+import os, io, re, time, warnings, unicodedata, zipfile, tempfile, html
 from dotenv import load_dotenv
 
 import base64
@@ -18,7 +18,8 @@ from googleapiclient.http import MediaIoBaseDownload
 # --- CONFIGURAÇÕES DE AMBIENTE ---
 load_dotenv()
 genai.configure(api_key=os.getenv("GEMINI_API_KEY"))
-SCOPES = ['https://www.googleapis.com/auth/drive', 'https://www.googleapis.com/auth/documents', 'https://www.googleapis.com/auth/gmail.send']
+SCOPES = ['https://www.googleapis.com/auth/drive', 'https://www.googleapis.com/auth/documents',
+          'https://www.googleapis.com/auth/gmail.send', 'https://www.googleapis.com/auth/spreadsheets']
 NOME_MODELO = "gemini-2.5-flash"
 
 # --- CONFIGURAÇÃO DO MANUAL LOCAL ---
@@ -142,54 +143,141 @@ def limpar_markdown(texto):
     return texto
 
 
-def classificar_documento(nome_arq, dados_bytes):
-    n_raw = nome_arq.lower()
-    n_norm = remover_acentos(n_raw).replace('╡', 'i').replace('╥', 'e')
+# Descarte de minutas/modelos e lixo administrativo. Cada termo casa no INÍCIO de uma palavra
+# (ex: "planilh" pega "planilha"/"planilhas"), e "art"/"ata" só como palavra inteira — antes,
+# 'art' como substring descartava arquivos com "parte", "artefato" etc.
+_RE_LIXO = re.compile(
+    r'\b(memor|calcul|planilh|orcament|encargo|tribut|cronogram|mapa|demanda|declarac|regime|'
+    r'comparat|modelo|minuta|proposta)|\b(art|ata)\b'
+)
 
-    # Filtro de descarte de minutas/modelos e lixo administrativo
-    lixo_fatal = ['memor', 'calcul', 'planilh', 'orcament', 'encargo', 'tribut', 'art', 'cronogram', 'mapa', 'demanda',
-                  'declarac', 'regime', 'comparat', 'modelo', 'minuta', 'proposta', 'ata ']
-    if any(x in n_norm for x in lixo_fatal):
+
+def classificar_documento(nome_arq, dados_bytes):
+    n_raw = nome_arq.lower().replace('╡', 'i').replace('╥', 'e')  # nomes com encoding quebrado vindos de ZIP
+    # Normaliza: sem acentos, e qualquer separador (_ - . etc.) vira espaço, para \b funcionar em "ANEXO_I_TR.pdf"
+    n = re.sub(r'[^a-z0-9]+', ' ', remover_acentos(n_raw)).strip()
+
+    if _RE_LIXO.search(n):
         return False, None
 
-    if re.search(r'termo de refer.ncia', n_raw) or re.search(r'\btr\b', n_norm) or '- tr' in n_norm: return True, "TR"
-    if re.search(r'estudo t.cnico', n_raw) or 'etp' in n_norm: return True, "ETP"
-    if 'imr' in n_norm or 'medicao de resultado' in n_norm: return True, "IMR"
-    if 'edital' in n_norm or 'pe ' in n_norm or 'pr ' in n_norm: return True, "EDITAL"
+    if re.search(r'\btermo de referencia\b|\btr\b', n): return True, "TR"
+    if re.search(r'\bestudo tecnico|\betp\b', n): return True, "ETP"
+    if re.search(r'\bimr\b|\bmedicao de resultado', n): return True, "IMR"
+    # "PE 90008/2026", "PE90008", "PR 10/2026" = número do pregão no nome do edital
+    if re.search(r'\bedital\b|\bpregao\b|\b(pe|pr) ?\d', n): return True, "EDITAL"
     return False, None
 
 
-def processar_lote_completo(manual_ref, nome_pasta, lista_arquivos, ausentes):
+def _preparar_para_gemini(nome_arq, dados):
+    """Decide como enviar o arquivo ao Gemini. Retorna (bytes, extensao, mime_type) ou None se o
+    formato não for suportado. PDF vai como está; DOCX tem o texto extraído e vai como .txt."""
+    if dados.startswith(b"%PDF"):
+        return dados, ".pdf", "application/pdf"
+    if dados.startswith(b"PK\x03\x04"):
+        try:
+            with zipfile.ZipFile(io.BytesIO(dados)) as z:
+                if "word/document.xml" in z.namelist():
+                    xml = z.read("word/document.xml").decode("utf-8", errors="ignore")
+                    xml = re.sub(r'</w:p>', '\n', xml)
+                    texto = html.unescape(re.sub(r'<[^>]+>', '', xml))
+                    return texto.encode("utf-8"), ".txt", "text/plain"
+        except zipfile.BadZipFile:
+            pass
+    return None
+
+
+MAX_TENTATIVAS_RATE_LIMIT = 3
+
+
+def _apagar_arquivos_gemini(arquivos):
+    for gf in arquivos:
+        try:
+            genai.delete_file(gf.name)
+        except Exception:
+            pass
+
+
+def processar_lote_completo(manual_ref, nome_pasta, lista_arquivos, ausentes, tentativa=1):
+    if not lista_arquivos:
+        print(f"   ❌ Nenhum documento restante para analisar em '{nome_pasta}'.")
+        return None
+
     model = genai.GenerativeModel(model_name=NOME_MODELO, system_instruction=SYSTEM_PROMPT)
     arquivos_gemini = [manual_ref]
     temp_remote_files = []
 
     try:
-        for i, (nome_arq, dados_arq) in enumerate(lista_arquivos):
-            path = f"tmp_{i}.pdf"
-            with open(path, "wb") as f:
-                f.write(dados_arq)
-            g_file = genai.upload_file(path=path)
-            while g_file.state.name == "PROCESSING": time.sleep(1.5); g_file = genai.get_file(g_file.name)
-            arquivos_gemini.append(g_file)
+        for nome_arq, dados_arq in lista_arquivos:
+            preparado = _preparar_para_gemini(nome_arq, dados_arq)
+            if preparado is None:
+                print(f"   ⚠️ Formato não suportado pelo Gemini, ignorando: {nome_arq}")
+                continue
+            conteudo, extensao, mime = preparado
+            # Arquivo temporário na pasta de temporários do sistema, sempre apagado (mesmo se o upload falhar)
+            fd, path = tempfile.mkstemp(suffix=extensao)
+            try:
+                with os.fdopen(fd, "wb") as f:
+                    f.write(conteudo)
+                g_file = genai.upload_file(path=path, mime_type=mime, display_name=nome_arq[:100])
+            finally:
+                try:
+                    os.remove(path)
+                except OSError:
+                    pass
             temp_remote_files.append(g_file)
-            os.remove(path)
+            while g_file.state.name == "PROCESSING":
+                time.sleep(1.5)
+                g_file = genai.get_file(g_file.name)
+            arquivos_gemini.append(g_file)
+
+        if len(arquivos_gemini) == 1:
+            print(f"   ❌ Nenhum documento em formato suportado em '{nome_pasta}'.")
+            return None
 
         # Prompt de execução enviando o contexto da pasta para a IA
         prompt_exec = f"Analise o processo: {nome_pasta}. Documentos ausentes identificados: {', '.join(ausentes)}."
         response = model.generate_content([prompt_exec] + arquivos_gemini)
-
-        for gf in temp_remote_files:
-            try:
-                genai.delete_file(gf.name)
-            except:
-                pass
         return response.text
     except Exception as e:
-        if "400" in str(e):
-            return processar_lote_completo(manual_ref, nome_pasta, lista_arquivos[:-1],
-                                           ausentes + ["Dados reduzidos por limite de volume"])
+        # Remove já os arquivos deste lote do Gemini antes de uma eventual nova tentativa
+        _apagar_arquivos_gemini(temp_remote_files)
+        temp_remote_files = []
+        erro_str = str(e)
+
+        # --- ERRO 429: limite de cota do Gemini (free tier) ---
+        if "429" in erro_str:
+            # Cota DIÁRIA esgotada: tentar de novo não adianta, precisa esperar o reset ou ativar faturamento
+            if "PerDay" in erro_str:
+                print(f"   🛑 Cota DIÁRIA do Gemini (free tier) esgotada. Não é possível gerar a Nota Técnica de "
+                      f"'{nome_pasta}' hoje. Ative o faturamento no Google AI Studio ou aguarde o reset da cota.")
+                return None
+
+            # Cota POR MINUTO: a própria API informa quanto tempo esperar (retry_delay)
+            if tentativa <= MAX_TENTATIVAS_RATE_LIMIT:
+                m = re.search(r'retry_delay\s*\{\s*seconds:\s*(\d+)', erro_str)
+                espera = int(m.group(1)) + 3 if m else 20
+                print(f"   ⏳ Limite de requisições por minuto atingido. Aguardando {espera}s "
+                      f"(tentativa {tentativa}/{MAX_TENTATIVAS_RATE_LIMIT})...")
+                time.sleep(espera)
+                return processar_lote_completo(manual_ref, nome_pasta, lista_arquivos, ausentes, tentativa + 1)
+
+            print(f"   ❌ Falha ao gerar Nota Técnica para '{nome_pasta}' após "
+                  f"{MAX_TENTATIVAS_RATE_LIMIT} tentativas: {e}")
+            return None
+
+        # --- ERRO 400: volume de dados grande demais, reduz o lote e tenta de novo ---
+        if "400" in erro_str:
+            print(f"   ⚠️ Erro 400 (limite de volume). Reduzindo lote e tentando novamente...")
+            aviso = "Dados reduzidos por limite de volume"
+            novos_ausentes = ausentes if aviso in ausentes else ausentes + [aviso]
+            # A lista encolhe a cada tentativa; com a lista vazia a função para (ver início)
+            return processar_lote_completo(manual_ref, nome_pasta, lista_arquivos[:-1], novos_ausentes)
+
+        print(f"   ❌ Falha ao gerar Nota Técnica para '{nome_pasta}': {e}")
         return None
+    finally:
+        # Sucesso ou retorno antecipado: apaga do Gemini os documentos enviados neste lote
+        _apagar_arquivos_gemini(temp_remote_files)
 
 
 def criar_parecer_google_docs(drive_serv, docs_serv, folder_id, titulo_doc, conteudo_ia):
@@ -210,7 +298,7 @@ def criar_parecer_google_docs(drive_serv, docs_serv, folder_id, titulo_doc, cont
     titulo_texto = f"{TITULO_FIXO}\n\n"
     corpo_texto = f"{conteudo_limpo}"
 
-    brasao_url = "https://drive.google.com/thumbnail?authuser=0&sz=w320&id=16F9uAp2v5oGyPSUgNrA3wRnO3Pj2SXPQ"
+    brasao_url = "https://lh3.googleusercontent.com/d/16F9uAp2v5oGyPSUgNrA3wRnO3Pj2SXPQ=w320"
 
     # Inserção do Texto Total
     texto_final = cabecalho_texto + titulo_texto + corpo_texto
@@ -288,3 +376,8 @@ def auditar_pastas_especificas(drive_serv, docs_serv, manual_ref, lista_ids):
             if res:
                 criar_parecer_google_docs(drive_serv, docs_serv, fid, f"Nota_Tecnica_{pasta['name']}", res)
                 print("✨ Sucesso.")
+            else:
+                print(f"   ⚠️ Nenhuma Nota Técnica gerada para '{pasta['name']}' (ver erro acima).")
+
+            # Espaça as chamadas para não estourar o limite de requisições por minuto do Gemini (free tier)
+            time.sleep(13)
