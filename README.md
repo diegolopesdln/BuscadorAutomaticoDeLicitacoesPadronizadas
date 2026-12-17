@@ -4,9 +4,9 @@ Ferramenta de Auditoria e Busca Automatizada de Artefatos de Licitação
 Este projeto visa automatizar a captura de artefatos (Editais, TRs, ETPs) publicados no Portal Nacional de Contratações Públicas (PNCP) por organizações militares do Comando da Aeronáutica (COMAER). O foco central é monitorar o cumprimento do Manual de Padronização, garantindo que as aquisições de objetos padronizados estejam em conformidade com as normas vigentes.
 
 🚀 Principais Funcionalidades
-Busca Multi-UASG: Monitoramento simultâneo de diversas Unidades Administrativas (GAPs, Bases Aéreas, Prefeituras).
+Busca em todas UASGs do COMAER: Monitoramento simultâneo de todas Unidades Administrativas Executoras do COMAER .
 
-Filtro Inteligente de Objetos: Identificação automática de licitações de interesse (ex: Climatização, Limpeza, Manutenção Predial) com exclusão de "ruídos" (materiais de expediente, etc.).
+Filtro Inteligente de Objetos: Identificação automática de licitações cujo o objeto foi padronizado pelo SISADM (ex: Climatização, Limpeza, Manutenção Predial) com exclusão de "ruídos" (materiais de expediente, etc.).
 
 Detecção Automática de Formatos: Inteligência binária para identificar e renomear arquivos PDF e pacotes ZIP, evitando arquivos corrompidos.
 
@@ -15,7 +15,7 @@ Integração com Google Drive: Upload automatizado para o Drive da seção, perm
 Compliance e Auditoria: Facilita a comparação imediata entre o artefato baixado e os modelos do Manual de Padronização da DIRAD.
 
 🛠️ Tecnologias Utilizadas
-Python 3.x: Linguagem base para o motor de automação.
+Python: Linguagem base para o motor de automação.
 
 Requests: Integração com a API REST do PNCP.
 
