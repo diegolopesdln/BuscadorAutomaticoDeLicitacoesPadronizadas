@@ -45,9 +45,10 @@ FONTES PERMITIDAS (REGRA CENTRAL CONTRA INFORMAÇÕES INVENTADAS):
 - Exceção: quando a não conformidade for a AUSÊNCIA de algo exigido pelo Manual em um documento recebido, deixe "trecho_documento" vazio e explique na "analise" o que foi procurado e não encontrado.
 - Se não houver evidência suficiente, use status NAO_VERIFICAVEL. É PREFERÍVEL registrar NAO_VERIFICAVEL a supor ou deduzir.
 - Documentos listados como AUSENTES não foram recebidos: itens que dependem deles são NAO_VERIFICAVEL.
-- Analise apenas tópicos sobre os quais o capítulo do Manual tenha orientação expressa.
+- CONFORME só quando o trecho do documento demonstra o atendimento ao que o trecho do Manual exige. Se o documento adotar solução diferente da prevista no Manual (ex.: critério, modelo, prazo ou parâmetro diferente), o status é NAO_CONFORME.
+- COBERTURA OBRIGATÓRIA: inclua NO MÍNIMO UM item para CADA um dos 8 tópicos abaixo. Quando o capítulo não trouxer orientação sobre o tópico, ou não houver evidência, registre o tópico com status NAO_VERIFICAVEL e explique em "analise". Use mais de um item no mesmo tópico quando houver achados distintos.
 
-Tópicos possíveis (campo "topico"): "Aderência aos Modelos", "Estratégia", "Critérios de Julgamento", "Qualificação", "IMR", "Especificações", "Sustentabilidade", "Gestão".
+Tópicos obrigatórios (campo "topico", escreva exatamente assim): "Aderência aos Modelos", "Estratégia", "Critérios de Julgamento", "Qualificação", "IMR", "Especificações", "Sustentabilidade", "Gestão".
 - "Aderência aos Modelos": se os documentos (ETP, TR, Edital, mapas, matriz de riscos) seguem a estrutura dos modelos padronizados do capítulo. Se o Manual indicar modelo específico e a OM usar formato próprio ou desatualizado, registre NAO_CONFORME e recomende a substituição.
 - "IMR": compare o Instrumento de Medição de Resultado com os indicadores previstos no capítulo.
 - Internalização: se o objeto envolver áreas verdes/jardinagem, registre em "alinhamento_normativo" a vedação por política de internalização (somente se o texto do Manual fornecido trouxer essa orientação) e recomende avaliar meios próprios.
@@ -74,6 +75,22 @@ FORMATO DE SAÍDA: responda SOMENTE com um objeto JSON válido, sem texto antes 
 }
 Campos de identificação não encontrados nos documentos devem ficar vazios (não invente datas, números ou nomes).
 Classificação: ALTA = segue integralmente os modelos; MEDIA = divergências pontuais; BAIXA = modelos próprios/obsoletos ou descumpre diretriz de internalização.
+"""
+
+PROMPT_SEGUNDA_CHECAGEM = """
+Você revisa, de forma independente, itens que outra análise classificou como CONFORME ao Manual PADRONIZAR.
+Para cada item há o trecho do Manual e o trecho do documento citados, e o texto completo da página de onde cada
+um foi tirado. Use as páginas como contexto e responda se o documento demonstra que o processo atende ao que o
+trecho do Manual exige. Diferenças só de nomenclatura (ex.: o mesmo modelo ou órgão citado por nomes diferentes)
+não são descumprimento: marque NAO_ATENDE apenas quando houver contradição real.
+- "ATENDE": o documento faz o que o Manual exige.
+- "NAO_ATENDE": o documento adota algo diferente ou contrário ao que o Manual exige.
+- "INSUFICIENTE": o trecho do documento não basta para concluir (ex.: só menciona o assunto).
+
+Responda SOMENTE com JSON: {{"itens": [{{"id": <número>, "veredito": "ATENDE | NAO_ATENDE | INSUFICIENTE", "motivo": "<uma frase>"}}]}}
+
+Itens:
+{itens}
 """
 
 PROMPT_TRIAGEM = """
@@ -178,6 +195,10 @@ def classificar_documento(nome_arq, dados_bytes):
 
     if _RE_LIXO.search(n):
         return False, None
+
+    # "Anexo XIII do TR - Estudo Técnico Preliminar" é ETP, não TR: a menção ao TR que o anexo
+    # acompanha é removida, e o anexo é classificado pelo próprio nome (anexos sem tipo são descartados).
+    n = re.sub(r'\b(do|ao|da|de) (tr|termo de referencia)\b', ' ', n)
 
     # IMR antes de TR: anexos como "Anexo III do TR - IMR" são IMR, não TR
     if re.search(r'\bimr\b|\bmedicao de resultado', n): return True, "IMR"
@@ -299,6 +320,118 @@ def _montar_conteudo(nome_pasta, capitulo_cod, capitulo, docs, ausentes, arquivo
     return partes
 
 
+PROMPT_CORRECAO = """
+Na análise anterior deste processo, os itens abaixo foram DESCARTADOS porque os trechos citados não existem
+literalmente no Manual ou nos documentos (veja o motivo de cada um). Procure novamente nos textos entre <MANUAL>
+e <DOCUMENTOS> e, para cada item:
+- se encontrar a evidência, devolva o item com "trecho_manual" e "trecho_documento" COPIADOS LITERALMENTE
+  (8 a 40 palavras, sem resumir nem corrigir) e as páginas dos marcadores;
+- se não encontrar, devolva o item com status NAO_VERIFICAVEL e explique em "analise".
+Devolva EXATAMENTE um item para cada item descartado, com o mesmo "id" e o mesmo "topico". Não refaça a análise
+nem acrescente outros itens.
+Responda SOMENTE com JSON: {"itens": [ {"id": <id do item descartado>, ...demais campos no formato de item da análise...} ]}
+
+Itens descartados:
+"""
+
+
+def _corrigir_descartados(resultado, stats, docs, capitulo_cod, capitulo, ausentes, nome_pasta):
+    """Pede à IA, uma vez, que corrija os trechos dos achados descartados. Os itens corrigidos passam
+    de novo pela conferência; os que passarem voltam para a Nota. Devolve quantos foram recuperados."""
+    descartados = resultado.get("itens_descartados") or []
+    if not descartados:
+        return 0
+    lista = "\n".join(json.dumps({"id": n, "topico": d.get("topico"), "status": d.get("status"), "analise": d.get("analise"),
+                                  "trecho_manual": d.get("trecho_manual"), "documento": d.get("documento"),
+                                  "trecho_documento": d.get("trecho_documento"),
+                                  "motivo_descarte": d.get("motivo_descarte")}, ensure_ascii=False)
+                       for n, d in enumerate(descartados, start=1))
+    arquivos_remotos = []
+    try:
+        conteudo = _montar_conteudo(nome_pasta, capitulo_cod, capitulo, docs, ausentes, arquivos_remotos)
+        resposta = _chamar_gemini(conteudo + [PROMPT_CORRECAO + lista], SYSTEM_PROMPT, nome_pasta)
+        corrigidos = ap.extrair_json(resposta).get("itens", []) if resposta else []
+    except (ErroVolume, ValueError, json.JSONDecodeError) as e:
+        print(f"   ⚠️ Pedido de correção dos trechos falhou: {e}")
+        return 0
+    finally:
+        _apagar_arquivos_gemini(arquivos_remotos)
+    # Aceita só um item por descartado (pelo id); ignora itens extras que a IA tenha acrescentado
+    por_id = {}
+    for c in corrigidos:
+        try:
+            n = int(c.get("id"))
+        except (TypeError, ValueError):
+            continue
+        if 1 <= n <= len(descartados) and n not in por_id:
+            c["topico"] = descartados[n - 1].get("topico")
+            por_id[n] = c
+    if not por_id:
+        return 0
+
+    novo = {"itens": list(por_id.values())}
+    ap.conferir_evidencias(novo, docs, capitulo)
+    recuperados = [i for i in novo["itens"] if i["status"] != "NAO_VERIFICAVEL"]
+    resultado["itens"] += novo["itens"]  # os que viraram "não verificável" também entram, com a explicação
+    # Continuam descartados: os que a IA não devolveu e os que falharam de novo na conferência
+    resultado["itens_descartados"] = [d for n, d in enumerate(descartados, start=1) if n not in por_id] \
+        + novo["itens_descartados"]
+    stats["recuperados"] = len(recuperados)
+    stats["confirmados"] = len(resultado["itens"])
+    stats["descartados"] = len(resultado["itens_descartados"])
+    return len(recuperados)
+
+
+def _segunda_checagem(resultado, nome_pasta, docs=None, capitulo=None):
+    """Revisa, numa chamada independente, os itens marcados CONFORME: se o trecho do documento não
+    demonstrar o que o trecho do Manual exige, o item passa a "REVISAR". Devolve quantos mudaram."""
+    conformes = [i for i in resultado.get("itens", []) if i.get("status") == "CONFORME"
+                 and (i.get("trecho_manual") or "").strip() and (i.get("trecho_documento") or "").strip()]
+    if not conformes:
+        return 0
+    por_rotulo = {d["rotulo"]: d for d in (docs or [])}
+
+    def bloco(n, i):
+        texto = f'Item {n} ({i.get("topico")}):\nTrecho do Manual: "{i["trecho_manual"]}"\n' \
+                f'Trecho do documento ({i.get("documento")}): "{i["trecho_documento"]}"'
+        pag_man = ap.texto_pagina(capitulo, i.get("pagina_manual")) if capitulo else ""
+        doc = por_rotulo.get(i.get("documento"))
+        pag_doc = ap.texto_pagina(doc, i.get("pagina_documento")) if doc else ""
+        if pag_man:
+            texto += f'\nPágina completa do Manual (pág. {i.get("pagina_manual")}): {pag_man}'
+        if pag_doc:
+            texto += f'\nPágina completa do documento (pág. {i.get("pagina_documento")}): {pag_doc}'
+        return texto
+
+    lista = "\n\n".join(bloco(n, i) for n, i in enumerate(conformes, start=1))
+    try:
+        resposta = _chamar_gemini(PROMPT_SEGUNDA_CHECAGEM.format(itens=lista), None, nome_pasta)
+        dados = ap.extrair_json(resposta) if resposta else None
+    except (ErroVolume, ValueError, json.JSONDecodeError) as e:
+        print(f"   ⚠️ Segunda checagem indisponível: {e}")
+        dados = None
+    if not dados:
+        # Sem segunda checagem, a conformidade não foi confirmada: sinaliza em vez de omitir
+        for i in conformes:
+            i["observacao_conferencia"] = (i.get("observacao_conferencia") or "") + \
+                " Segunda checagem não realizada."
+        return 0
+    mudaram = 0
+    for v in dados.get("itens", []):
+        try:
+            item = conformes[int(v.get("id")) - 1]
+        except (TypeError, ValueError, IndexError):
+            continue
+        veredito = str(v.get("veredito", "")).upper().replace("Ã", "A")
+        if veredito != "ATENDE":
+            item["status"] = "REVISAR"
+            rotulo = "não atende" if veredito.startswith("NAO") else "evidência insuficiente"
+            item["observacao_conferencia"] = (f"Segunda checagem ({rotulo}): {v.get('motivo', '').strip()} "
+                                              + (item.get("observacao_conferencia") or "")).strip()
+            mudaram += 1
+    return mudaram
+
+
 def processar_lote_completo(manual, nome_pasta, lista_arquivos, ausentes, objeto=None):
     """lista_arquivos: [(nome, bytes, tipo)]. Devolve o texto final da Nota Técnica ou None."""
     docs = ap.preparar_documentos(lista_arquivos)
@@ -345,6 +478,25 @@ def processar_lote_completo(manual, nome_pasta, lista_arquivos, ausentes, objeto
     stats = ap.conferir_evidencias(resultado, docs_envio, capitulo)
     print(f"   🔍 Conferência: {stats['confirmados']}/{stats['total']} achados confirmados, "
           f"{stats['descartados']} descartados por falta de evidência, {stats['corrigidos']} referências corrigidas.")
+
+    # 4) Uma tentativa de corrigir os trechos dos achados descartados
+    if stats["descartados"]:
+        recuperados = _corrigir_descartados(resultado, stats, docs_envio, capitulo_cod, capitulo, ausentes, nome_pasta)
+        print(f"   🩹 Correção dos trechos: {recuperados} achado(s) recuperado(s), "
+              f"{stats['descartados']} continuam descartados.")
+
+    # 4b) Regras fixas que não dependem da IA (ex.: vedação de áreas verdes, item 6.5.18)
+    for item in ap.aplicar_regras_fixas(resultado, docs_envio, capitulo_cod, capitulo):
+        print(f"   📏 Regra fixa {item['item_manual']}: item \"{item['status']}\" incluído "
+              f"({item['documento']}, pág. {item['pagina_documento']}).")
+
+    # 5) Segunda checagem independente dos itens "conformes", com a página inteira como contexto
+    mudaram = _segunda_checagem(resultado, nome_pasta, docs_envio, capitulo)
+    if mudaram:
+        print(f"   🔁 Segunda checagem: {mudaram} item(ns) conforme(s) passaram a \"Revisar\".")
+
+    # 6) Todos os tópicos obrigatórios aparecem na Nota (os não abordados como "não verificável")
+    ap.completar_topicos(resultado)
     return ap.montar_texto_nota(resultado, capitulo_cod, capitulo, ausentes, stats, documentos_cortados=cortados)
 
 

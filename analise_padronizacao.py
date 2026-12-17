@@ -55,7 +55,10 @@ CAPITULOS_MANUAL = {
     },
 }
 
-STATUS_VALIDOS = ("CONFORME", "NAO_CONFORME", "NAO_VERIFICAVEL")
+STATUS_VALIDOS = ("CONFORME", "NAO_CONFORME", "NAO_VERIFICAVEL", "REVISAR")
+# Tópicos que toda Nota deve cobrir (um item por tópico, no mínimo), nesta ordem
+TOPICOS = ["Aderência aos Modelos", "Estratégia", "Critérios de Julgamento", "Qualificação", "IMR",
+           "Especificações", "Sustentabilidade", "Gestão"]
 MIN_CARACTERES_TEXTO_UTIL = 200  # abaixo disso, consideramos o PDF escaneado (sem texto extraível)
 
 
@@ -102,12 +105,13 @@ def carregar_manual(caminho_pdf):
               f"Confira a tabela CAPITULOS_MANUAL em analise_padronizacao.py.")
     capitulos = {}
     for cod, info in CAPITULOS_MANUAL.items():
-        partes, por_pagina = [], {}
+        partes, por_pagina, brutas = [], {}, {}
         for ini, fim in info["paginas"]:
             for n in range(ini, min(fim, len(paginas)) + 1):
                 partes.append(f"[MANUAL - pág. {n}]\n{paginas[n - 1]}")
                 por_pagina[n] = normalizar_texto(paginas[n - 1])
-        capitulos[cod] = {**info, "texto": "\n\n".join(partes), "por_pagina": por_pagina,
+                brutas[n] = paginas[n - 1]
+        capitulos[cod] = {**info, "texto": "\n\n".join(partes), "por_pagina": por_pagina, "paginas_brutas": brutas,
                           "normalizado": " ".join(por_pagina.values())}
     return {"paginas": paginas, "capitulos": capitulos}
 
@@ -160,8 +164,42 @@ def preparar_documentos(lista_arquivos):
         por_pagina = {i: normalizar_texto(p) for i, p in enumerate(paginas, start=1)}
         docs.append({"rotulo": rotulo, "tipo": tipo, "nome": nome, "dados": dados, "formato": formato,
                      "sem_texto": sem_texto, "texto_marcado": marcado, "por_pagina": por_pagina,
+                     "paginas_brutas": {i: p for i, p in enumerate(paginas, start=1)},
                      "normalizado": " ".join(por_pagina.values())})
     return docs
+
+
+def normalizar_topico(topico):
+    """Devolve o nome canônico do tópico (ex: "criterio de julgamento" -> "Critérios de Julgamento"),
+    ou o texto original se não corresponder a nenhum."""
+    n = normalizar_texto(topico)
+    for canon in TOPICOS:
+        c = normalizar_texto(canon)
+        if n == c or (n and (n.startswith(c[:6]) or c.startswith(n[:6]))):
+            return canon
+    return (topico or "Outros").strip() or "Outros"
+
+
+def completar_topicos(resultado):
+    """Garante um item para cada tópico de TOPICOS. Tópico sem item confirmado recebe um item
+    "Não verificável", dizendo se a análise não o abordou ou se o achado foi descartado."""
+    itens = resultado.get("itens", [])
+    descartados = resultado.get("itens_descartados", [])
+    for i in itens + descartados:
+        i["topico"] = normalizar_topico(i.get("topico"))
+    presentes = {i["topico"] for i in itens}
+    for topico in TOPICOS:
+        if topico in presentes:
+            continue
+        if any(d["topico"] == topico for d in descartados):
+            texto = "O achado deste tópico foi descartado por falta de evidência localizada (ver seção 7)."
+        else:
+            texto = "Tópico não abordado pela análise: não foram identificadas evidências suficientes."
+        itens.append({"topico": topico, "status": "NAO_VERIFICAVEL", "analise": texto,
+                      "observacao_conferencia": "", "completado": True})
+    ordem = {t: n for n, t in enumerate(TOPICOS)}
+    itens.sort(key=lambda i: ordem.get(i["topico"], len(TOPICOS)))
+    resultado["itens"] = itens
 
 
 def localizar_pagina(trecho, por_pagina, pagina_citada=None):
@@ -193,6 +231,135 @@ def extrair_json(texto):
     if inicio == -1 or fim == -1:
         raise ValueError("resposta sem objeto JSON")
     return json.loads(t[inicio:fim + 1])
+
+
+# ----------------------------------------------------------------------
+# Regras fixas (não dependem da IA)
+# ----------------------------------------------------------------------
+_RE_AREAS_VERDES = re.compile(r'(?i)\b(áreas? verdes?|jardinagem|jardins|paisagismo|roçada|roçagem|gramados?|poda de árvores)\b')
+_RE_VALOR_TABELA = re.compile(r'R\$\s*\d|\d+,\d{2}')
+TRECHO_VEDACAO_AREAS_VERDES = "Fica expressamente vedada a inclusão, no escopo dos contratos de limpeza e conservação, de atividades de manutenção de áreas verdes"
+
+
+def verificar_areas_verdes(docs, capitulo_cod, capitulo):
+    """Regra 6.5.18: contrato de limpeza não pode incluir manutenção de áreas verdes. Procura os termos
+    no TR e no ETP (nesta ordem) e devolve um item já com as duas evidências, ou None.
+    - Termo em linha com valores (tabela de itens/preços) -> NAO_CONFORME.
+    - Termo só no texto corrido (pode ser menção à exclusão) -> REVISAR."""
+    if capitulo_cod != "6.5":
+        return None
+    pag_man = localizar_pagina(TRECHO_VEDACAO_AREAS_VERDES, capitulo["por_pagina"])
+    if pag_man is None:
+        return None
+    melhor = None
+    for d in sorted(docs, key=lambda d: {"TR": 0, "ETP": 1}.get(d["tipo"], 2)):
+        if d["tipo"] not in ("TR", "ETP"):
+            continue
+        for n, bruto in d.get("paginas_brutas", {}).items():
+            texto = re.sub(r'\s+', ' ', bruto)
+            for m in _RE_AREAS_VERDES.finditer(texto):
+                palavras_antes = texto[:m.start()].split()[-10:]
+                palavras_depois = texto[m.end():].split()[:14]
+                trecho = " ".join(palavras_antes + [m.group(0)] + palavras_depois)
+                em_tabela = bool(_RE_VALOR_TABELA.search(" ".join(palavras_depois[:8])))
+                candidato = (0 if em_tabela else 1, d, n, trecho, em_tabela)
+                if melhor is None or candidato[0] < melhor[0]:
+                    melhor = candidato
+                if em_tabela:
+                    break
+            if melhor and melhor[4]:
+                break
+        if melhor and melhor[4]:
+            break
+    if not melhor:
+        return None
+    _, d, n, trecho, em_tabela = melhor
+    return {
+        "topico": "Estratégia",
+        "status": "NAO_CONFORME" if em_tabela else "REVISAR",
+        "item_manual": "6.5.18",
+        "trecho_manual": TRECHO_VEDACAO_AREAS_VERDES, "pagina_manual": pag_man,
+        "documento": d["rotulo"], "trecho_documento": trecho, "pagina_documento": n,
+        "analise": ("O documento inclui atividade de áreas verdes no escopo da contratação de limpeza, "
+                    "vedada pelo item 6.5.18 do Manual e pelo Ofício nº 20/AP1-1/14524 da DIRAD (política de internalização)."
+                    if em_tabela else
+                    "O documento menciona áreas verdes/jardinagem. Verificar se a atividade integra o escopo, o que é "
+                    "vedado pelo item 6.5.18 do Manual, ou se a menção é apenas para excluí-la."),
+        "observacao_conferencia": "Verificação automática da regra 6.5.18 (independente da IA).",
+        "regra_fixa": True,
+    }
+
+
+_RE_CRITERIO = re.compile(r'(?i)crit[ée]rio\s+de\s+julgamento\W{0,5}((?:\S+\s+){0,7}\S+)')
+TRECHO_CRITERIO_LIMPEZA = "será adotado o critério de menor preço global, expresso em valor mensal"
+
+
+def verificar_criterio_julgamento(docs, capitulo_cod, capitulo):
+    """Regra 6.5.7: limpeza usa menor preço global. Lê o critério declarado no Edital (ou no TR).
+    Critério por grupo/lote/item vira "Revisar" (pode ser equivalente se houver um só grupo)."""
+    if capitulo_cod != "6.5":
+        return None
+    pag_man = localizar_pagina(TRECHO_CRITERIO_LIMPEZA, capitulo["por_pagina"])
+    if pag_man is None:
+        return None
+    for d in sorted(docs, key=lambda d: {"EDITAL": 0, "TR": 1}.get(d["tipo"], 2)):
+        if d["tipo"] not in ("EDITAL", "TR"):
+            continue
+        for n, bruto in sorted(d.get("paginas_brutas", {}).items()):
+            for m in _RE_CRITERIO.finditer(re.sub(r'\s+', ' ', bruto)):
+                declarado = normalizar_texto(m.group(1))
+                if "preco" not in declarado and "desconto" not in declarado:
+                    continue  # menção ao critério sem dizer qual é
+                if re.search(r'\b(grupo|lote|item|itens)\b', declarado) and "global" not in declarado:
+                    return {"topico": "Critérios de Julgamento", "status": "REVISAR", "item_manual": "6.5.7",
+                            "trecho_manual": TRECHO_CRITERIO_LIMPEZA, "pagina_manual": pag_man,
+                            "documento": d["rotulo"], "trecho_documento": m.group(0), "pagina_documento": n,
+                            "analise": "O Manual determina o critério de menor preço global para limpeza; o documento "
+                                       "adota julgamento por grupo/lote/item. Verificar se há um único grupo (o que "
+                                       "equivale ao global) ou se a divisão contraria o Manual.",
+                            "observacao_conferencia": "Verificação automática da regra 6.5.7 (independente da IA).",
+                            "regra_fixa": True}
+                return None  # critério declarado é o global (ou outro não coberto pela regra)
+    return None
+
+
+def aplicar_regras_fixas(resultado, docs, capitulo_cod, capitulo):
+    """Aplica as regras fixas e ajusta a Nota. Devolve a lista de itens incluídos."""
+    incluidos = []
+    item = verificar_areas_verdes(docs, capitulo_cod, capitulo)
+    if item:
+        ja_existe = any(i.get("status") == "NAO_CONFORME" and
+                        ("6.5.18" in (i.get("item_manual") or "") or _RE_AREAS_VERDES.search(i.get("trecho_documento") or ""))
+                        for i in resultado.get("itens", []))
+        if not ja_existe:
+            resultado.setdefault("itens", []).append(item)
+            incluidos.append(item)
+        if item["status"] == "NAO_CONFORME":
+            # Pela definição da própria Nota, descumprir a diretriz de internalização é BAIXA aderência
+            resultado["classificacao"] = "BAIXA"
+            recs = resultado.setdefault("recomendacoes", [])
+            if not any(_RE_AREAS_VERDES.search(r or "") for r in recs):
+                recs.insert(0, "Excluir do escopo da contratação as atividades de manutenção de áreas verdes, "
+                               "vedadas pelo item 6.5.18 do Manual PADRONIZAR e pelo Ofício nº 20/AP1-1/14524 da DIRAD, "
+                               "e avaliar sua execução por meios próprios.")
+    criterio = verificar_criterio_julgamento(docs, capitulo_cod, capitulo)
+    if criterio:
+        # A leitura direta do Edital prevalece sobre o que a IA concluiu para este tópico
+        resultado["itens"] = [i for i in resultado.get("itens", [])
+                              if normalizar_topico(i.get("topico")) != "Critérios de Julgamento"
+                              or i.get("status") != "CONFORME"]
+        resultado["itens"].append(criterio)
+        incluidos.append(criterio)
+    return incluidos
+
+
+def texto_pagina(fonte, pagina, limite=4000):
+    """Texto bruto (espaços colapsados) de uma página de um documento ou do capítulo do Manual."""
+    try:
+        bruto = fonte.get("paginas_brutas", {}).get(int(pagina), "")
+    except (TypeError, ValueError):
+        bruto = ""
+    return re.sub(r'\s+', ' ', bruto).strip()[:limite]
 
 
 def conferir_evidencias(resultado, docs, capitulo):
@@ -271,7 +438,7 @@ def conferir_evidencias(resultado, docs, capitulo):
                                                       "extraível): conferir manualmente.")
                 else:
                     motivo = "trecho do documento não localizado nos documentos do processo"
-            elif status == "CONFORME":
+            elif status in ("CONFORME", "REVISAR"):
                 motivo = "conformidade declarada sem trecho do documento que a comprove"
             else:
                 item["observacao_conferencia"] = ("Apontamento de ausência no documento: "
@@ -293,7 +460,8 @@ def conferir_evidencias(resultado, docs, capitulo):
 # ----------------------------------------------------------------------
 # Texto final da Nota (mesma estrutura de 6 seções do relatório anterior)
 # ----------------------------------------------------------------------
-_ROTULO_STATUS = {"CONFORME": "Conforme", "NAO_CONFORME": "Não conforme", "NAO_VERIFICAVEL": "Não verificável"}
+_ROTULO_STATUS = {"CONFORME": "Conforme", "NAO_CONFORME": "Não conforme", "NAO_VERIFICAVEL": "Não verificável",
+                  "REVISAR": "Revisar"}
 _CLASSIFICACAO = {
     "ALTA": "🟢 ALTA ADERÊNCIA: Processo segue integralmente os modelos.",
     "MEDIA": "🟡 MÉDIA ADERÊNCIA: Processo possui divergências pontuais.",
@@ -328,9 +496,9 @@ def montar_texto_nota(resultado, capitulo_cod, capitulo, ausentes, stats, docume
 
     itens = resultado.get("itens", [])
     linhas += ["", "3. ANÁLISE DE CONFORMIDADE DOCUMENTAL"]
-    linhas += _bloco_itens([i for i in itens if (i.get("topico") or "").lower().startswith("ader")])
+    linhas += _bloco_itens([i for i in itens if i.get("topico") == "Aderência aos Modelos"])
     linhas += ["", "4. ANÁLISE DE CONFORMIDADE ADMINISTRATIVA"]
-    linhas += _bloco_itens([i for i in itens if not (i.get("topico") or "").lower().startswith("ader")])
+    linhas += _bloco_itens([i for i in itens if i.get("topico") != "Aderência aos Modelos"])
 
     linhas += ["", "5. RECOMENDAÇÕES PARA ADEQUAÇÃO (PLANO DE MELHORIA)"]
     recs = [r for r in (resultado.get("recomendacoes") or []) if (r or "").strip()]
@@ -340,9 +508,19 @@ def montar_texto_nota(resultado, capitulo_cod, capitulo, ausentes, stats, docume
     linhas.append(_CLASSIFICACAO.get(str(resultado.get("classificacao", "")).upper(),
                                      "Classificação não informada pela análise."))
 
+    contagem = {s: sum(1 for i in itens if i["status"] == s) for s in STATUS_VALIDOS}
     linhas += ["", "7. CONFERÊNCIA AUTOMÁTICA DE EVIDÊNCIAS",
                f"Achados analisados: {stats['total']} | confirmados com evidência localizada: "
-               f"{stats['confirmados']} | descartados por falta de evidência: {stats['descartados']}."]
+               f"{stats['confirmados']} | descartados por falta de evidência: {stats['descartados']}"
+               + (f" | recuperados após pedido de correção dos trechos: {stats['recuperados']}"
+                  if stats.get("recuperados") else "") + ".",
+               f"Resultado por item: {contagem['CONFORME']} conforme, {contagem['NAO_CONFORME']} não conforme, "
+               f"{contagem['REVISAR']} a revisar, {contagem['NAO_VERIFICAVEL']} não verificável "
+               f"({len(TOPICOS)} tópicos cobertos)."]
+    if contagem["REVISAR"]:
+        linhas.append("Itens \"Revisar\": pontos em que o documento pode divergir do Manual, apontados pela segunda "
+                      "checagem independente ou pelas regras fixas do código (ver \"Obs.\" de cada item); "
+                      "exigem decisão do analisador.")
     if stats["descartados"]:
         linhas.append("A classificação acima foi atribuída antes da conferência e deve ser revista "
                       "considerando os achados descartados abaixo:")
