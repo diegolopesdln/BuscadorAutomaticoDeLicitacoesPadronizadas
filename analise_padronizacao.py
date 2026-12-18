@@ -762,6 +762,44 @@ def _bloco_itens(itens):
     return saida
 
 
+_ROTULO_CHECKLIST = {"NAO_CONFORME": "Não conforme", "REVISAR": "Revisar", "CONFORME": "Conforme",
+                     "NAO_APLICAVEL": "Não se aplica"}
+
+
+def montar_anexo_checklist(itens, capitulo_cod="6.5"):
+    """Texto do anexo "Checklist por regra" (gerado por checklist_rag.py). Não conformes e itens a revisar
+    vêm primeiro, com evidência; os conformes, de forma resumida."""
+    cont = {s: sum(1 for i in itens if i["status"] == s) for s in _ROTULO_CHECKLIST}
+    linhas = [
+        f"ANEXO - CHECKLIST POR REGRA DO MANUAL (CAPÍTULO {capitulo_cod})",
+        f"Cada uma das {len(itens)} regras do capítulo verificáveis na fase de planejamento foi conferida "
+        "separadamente: o sistema buscou no ETP, no TR e no Edital os trechos mais relacionados à regra e a análise "
+        "considerou apenas esses trechos. Toda citação foi conferida no texto do documento, e os itens conformes "
+        "passaram por uma segunda checagem independente. Regras já tratadas no corpo da Nota por verificação "
+        "automática (critério de julgamento, áreas verdes, modelo misto e produtividade) não se repetem aqui.",
+        "\"Revisar\" significa que não foi possível confirmar o atendimento com os trechos localizados: a informação "
+        "pode existir em outra parte do processo. Não equivale a descumprimento.",
+        f"Resultado: {cont['NAO_CONFORME']} não conforme, {cont['REVISAR']} a revisar, {cont['CONFORME']} conforme, "
+        f"{cont['NAO_APLICAVEL']} não se aplica.",
+        "",
+    ]
+    for status in ("NAO_CONFORME", "REVISAR", "NAO_APLICAVEL", "CONFORME"):
+        grupo = [i for i in itens if i["status"] == status]
+        if not grupo:
+            continue
+        linhas.append(f"{_ROTULO_CHECKLIST[status].upper()} ({len(grupo)})")
+        for i in grupo:
+            linhas.append(f"Item {i['item']} (Manual, pág. {i['pagina_manual']}) — {_ROTULO_CHECKLIST[status]}")
+            if i.get("motivo"):
+                linhas.append(i["motivo"])
+            if i.get("trecho") and i.get("documento"):
+                linhas.append("Processo: " + _cit(i["documento"], i.get("pagina"), i["trecho"]))
+            if i.get("obs"):
+                linhas.append(f"Obs.: {i['obs']}")
+            linhas.append("")
+    return "\n".join(linhas).rstrip()
+
+
 def montar_texto_nao_aplicavel(objeto, justificativa):
     return "\n".join([
         "1. IDENTIFICAÇÃO DO PROCESSO",

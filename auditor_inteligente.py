@@ -500,7 +500,28 @@ def processar_lote_completo(manual, nome_pasta, lista_arquivos, ausentes, objeto
 
     # 6) Todos os tópicos obrigatórios aparecem na Nota (os não abordados como "não verificável")
     ap.completar_topicos(resultado)
-    return ap.montar_texto_nota(resultado, capitulo_cod, capitulo, ausentes, stats, documentos_cortados=cortados)
+    texto = ap.montar_texto_nota(resultado, capitulo_cod, capitulo, ausentes, stats, documentos_cortados=cortados)
+
+    # 7) Anexo: checklist por regra (por enquanto só para o capítulo 6.5)
+    anexo = _anexo_checklist(manual, docs_envio, capitulo_cod, nome_pasta)
+    return texto + ("\n\n" + anexo if anexo else "")
+
+
+def _anexo_checklist(manual, docs, capitulo_cod, nome_pasta):
+    """Gera o anexo "Checklist por regra" (checklist_rag.py). Falha no anexo não impede a Nota.
+    Custa cerca de 8 chamadas ao Gemini por processo; desligue com ANEXO_CHECKLIST=0 no .env."""
+    if capitulo_cod != "6.5" or os.getenv("ANEXO_CHECKLIST", "1").strip() in ("0", "false", "nao", "não"):
+        return None
+    try:
+        import checklist_rag  # importado aqui: checklist_rag também importa este módulo
+        itens, _ = checklist_rag.checklist(manual, docs, nome_pasta)
+    except Exception as e:
+        print(f"   ⚠️ Anexo do checklist não gerado para '{nome_pasta}': {e}")
+        return ("ANEXO - CHECKLIST POR REGRA DO MANUAL (CAPÍTULO 6.5)\n"
+                "Não foi possível gerar o checklist por regra nesta execução.")
+    nao_conformes = sum(1 for i in itens if i["status"] == "NAO_CONFORME")
+    print(f"   📋 Anexo: {len(itens)} regras conferidas, {nao_conformes} não conforme(s).")
+    return ap.montar_anexo_checklist(itens, capitulo_cod)
 
 
 def criar_parecer_google_docs(drive_serv, docs_serv, folder_id, titulo_doc, conteudo_ia):
